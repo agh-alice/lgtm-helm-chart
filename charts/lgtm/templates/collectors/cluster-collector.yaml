@@ -69,9 +69,18 @@ spec:
           opentelemetry.io/scope: cluster
       # Probe and ScrapeConfig targets usually have no node, so the node
       # collector's per-node strategy could not place them. They are all scraped
-      # here, whatever their labels.
-      probeSelector: {}
-      scrapeConfigSelector: {}
+      # here, except scope=observability when a meta stack takes those.
+      {{- range $selector := list "probeSelector" "scrapeConfigSelector" }}
+      {{- if $.Values.lgtm.metaMonitoring.enabled }}
+      {{ $selector }}:
+        matchExpressions:
+          - key: opentelemetry.io/scope
+            operator: NotIn
+            values: [observability]
+      {{- else }}
+      {{ $selector }}: {}
+      {{- end }}
+      {{- end }}
       {{- with .Values.collectors.targetAllocator.scrapeClasses }}
       scrapeClasses:
         {{- toYaml . | nindent 8 }}
