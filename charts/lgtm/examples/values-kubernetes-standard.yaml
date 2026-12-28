@@ -1,0 +1,46 @@
+# The standard Kubernetes dashboards, alerts and recording rules of
+# kube-prometheus-stack, collected by OpenTelemetry.
+#
+# The chart leaves them off because its own dashboards use OpenTelemetry metric
+# names (ADR-0005). They work next to those: this adds node-exporter and
+# kube-state-metrics, and the collectors scrape them, the kubelet and the control
+# plane with the labels that the standard content expects. Prometheus still
+# scrapes nothing.
+#
+# The rules are evaluated by Prometheus and sent to Alertmanager. It has no receiver
+# until you set kube-prometheus-stack.alertmanager.config.
+kube-prometheus-stack:
+  defaultRules:
+    create: true
+  kubeStateMetrics:
+    enabled: true
+  nodeExporter:
+    enabled: true
+  prometheus-node-exporter:
+    enabled: true
+  kubelet:
+    enabled: true
+  alertmanager:
+    enabled: true
+  grafana:
+    # Grafana itself is a separate dependency; this only ships the dashboards.
+    forceDeployDashboards: true
+  prometheus:
+    # Collectors authenticate with their own service account token, so neither a
+    # long-lived token Secret nor allowInsecureAuthSecrets is needed.
+    controlPlaneScrapeClass:
+      enabled: true
+    serviceAccount:
+      createTokenSecret: false
+  # Where the control plane can be scraped, these add its dashboards and alerts:
+  # kubeControllerManager, kubeScheduler, kubeEtcd, kubeProxy (each: enabled: true).
+  # On k3s, drop (apiserver|etcd)_.* from the kubelet with
+  # kubelet.serviceMonitor.metricRelabelings, or API server metrics count twice.
+
+collectors:
+  targetAllocator:
+    scrapeClasses:
+      - name: kube-prometheus-stack-control-plane
+        authorization:
+          type: Bearer
+          credentialsFile: /var/run/secrets/kubernetes.io/serviceaccount/token

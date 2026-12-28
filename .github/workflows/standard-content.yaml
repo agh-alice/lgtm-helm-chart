@@ -1,0 +1,78 @@
+name: Standard Content
+
+# Installs the chart with examples/values-kubernetes-standard.yaml and checks that
+# the kube-prometheus-stack dashboards and alerts have data when OpenTelemetry
+# collects it. A release of either project can rename a metric or a label without
+# any error, and the panels and alerts that use it then just go quiet.
+
+on:
+  pull_request:
+
+concurrency:
+  group: standard-content-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  standard-content:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      VALUES: charts/lgtm/examples/values-kubernetes-standard.yaml
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: azure/setup-helm@v5
+
+      - name: Cache chart dependencies
+        uses: actions/cache@v6
+        with:
+          path: charts/lgtm/charts
+          key: chart-deps-${{ runner.os }}-${{ hashFiles('charts/lgtm/Chart.lock') }}
+
+      - name: Build chart dependencies
+        run: make deps
+
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: standard-content
+
+      - name: "Phase 1: install with collectors disabled"
+        run: |
+          helm install lgtm charts/lgtm -n observability --create-namespace \
+            -f "$VALUES" --set collectors.enabled=false --set pyroscope.enabled=false --timeout 10m
+          kubectl -n observability wait deploy --all --for=condition=Available --timeout=480s
+
+      - name: "Phase 2: enable collectors"
+        run: |
+          helm upgrade lgtm charts/lgtm -n observability \
+            -f "$VALUES" --set pyroscope.enabled=false --timeout 10m
+          for w in daemonset/otel-node-collector-collector statefulset/otel-cluster-collector-collector \
+                   deploy/otel-node-collector-targetallocator deploy/otel-cluster-collector-targetallocator \
+                   statefulset/prometheus-prom-stack-prometheus statefulset/alertmanager-prom-stack-alertmanager; do
+            for i in $(seq 1 60); do
+              kubectl -n observability get "$w" >/dev/null 2>&1 && break
+              sleep 5
+            done
+            kubectl -n observability rollout status "$w" --timeout=300s
+          done
+
+      - name: Collect long enough for 5-minute rates and recording rules
+        run: sleep 480
+
+      - name: Check dashboards, alerts and an application's telemetry
+        run: |
+          # kind's volumes report no usage, so the two storage dashboards stay empty.
+          python3 scripts/check_stack.py -n observability --strict \
+            --allow-empty "Kubernetes / Persistent Volumes" --allow-empty "OTel Kubernetes Storage" \
+            --require-alert KubeNodeNotReady --require-alert KubeDeploymentReplicasMismatch \
+            --require-alert NodeFilesystemAlmostOutOfSpace --require-alert KubeletTooManyPods
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl -n observability get pods,opentelemetrycollector -o wide
+          for d in otel-node-collector-targetallocator otel-cluster-collector-targetallocator; do
+            kubectl -n observability logs "deploy/$d" --tail=60 | grep -vE '"level":"info"' || true
+          done
+          kubectl -n observability logs ds/otel-node-collector-collector --tail=60 | grep -iE 'error|warn' || true

@@ -106,7 +106,7 @@ Sub-chart values pass through under their top-level key (`loki.*`, `grafana.*`, 
 | `lgtm.datasources.tempo.tracesToLogs.query` | `{service_name=~".+"} \|= "${__trace.traceId}"` | LogQL for mode `traceId`, in plain Grafana syntax (the chart escapes `$`) |
 | `lgtm.dashboards.enabled` | `true` | Provision the shipped dashboards (each gated on the component it observes) |
 | `lgtm.dashboards.folder` | `Platform` | Grafana folder for the shipped dashboards |
-| `lgtm.dashboards.exclude` | `[]` | Skip dashboards by basename (e.g. `[loki, prometheus, otel-collector, grafana, tempo, pyroscope, otel-karpenter-nap]`) |
+| `lgtm.dashboards.exclude` | `[otel-karpenter-nap]` | Skip dashboards by basename (e.g. `[loki, prometheus, otel-collector, grafana, tempo, pyroscope, otel-karpenter-nap]`) |
 | `lgtm.alerting.enabled` | `true` | Provision the shipped Grafana alert rules (each gated on the component it watches) |
 | `lgtm.alerting.folder` | `Platform` | Grafana folder for the shipped rule groups |
 | `lgtm.alerting.interval` | `1m` | Evaluation interval for the shipped rule groups |
@@ -133,6 +133,9 @@ Sub-chart values pass through under their top-level key (`loki.*`, `grafana.*`, 
 | `collectors.<node\|cluster\|faro>.podSecurityContext` | `fsGroup: 10001` (node, cluster) / `{}` (faro) | Pod security context. `fsGroup` is what makes the queue volume writable; add `seLinuxOptions` here on Enforcing clusters — see [SELinux-enforcing clusters](#selinux-enforcing-clusters) |
 | `collectors.<node\|cluster\|faro>.securityContext` | `{}` | Container security context for the `otc-container` |
 | `collectors.targetAllocator.secretNamespaces` | `[]` | Extra namespaces the target allocators may read Secrets in, on top of the release namespace. Needed when a ServiceMonitor/PodMonitor **outside** the release namespace references a Secret (`tlsConfig`, `basicAuth`, `authorization`) — see [Target allocator](#target-allocator) |
+| `collectors.targetAllocator.scrapeClasses` | `[]` | Prometheus Operator scrape classes for monitors that set `scrapeClass`. See [Standard Kubernetes dashboards and alerts](#standard-kubernetes-dashboards-and-alerts) |
+| `collectors.extraExporters.config` | `{}` | More exporters, in OpenTelemetry Collector format — see [Sending telemetry to more destinations](#sending-telemetry-to-more-destinations) |
+| `collectors.extraExporters.pipelines.<metrics\|logs\|traces>` | `[]` | Which of those exporters also receive each signal |
 | `collectors.<node\|cluster>.targetAllocator.resources` | `64Mi` limit / `5m`+`32Mi` requests | Resources for the target-allocator Deployment. **The default suits small target sets only** — see [Target allocator](#target-allocator) |
 | `collectors.<node\|cluster>.targetAllocator.allowInsecureAuthSecrets` | node `false`, cluster `true` | Serve the credentials that monitors reference to the collector over plain HTTP instead of masking them. On for the cluster allocator so the kube-prometheus-stack apiserver monitor's token gets through — see [Target allocator](#target-allocator) and ADR-0018 |
 | `collectors.<node\|cluster>.targetAllocator.mtls` | `{}` | `spec.targetAllocator.mtls`, verbatim. The recommended way to deliver credentials; when `enabled` it supersedes `allowInsecureAuthSecrets` |
@@ -158,10 +161,33 @@ The Thanos **sidecar** itself is a `kube-prometheus-stack.*` pass-through (not a
 
 ### Shipping your own telemetry and dashboards
 
-- **Apps** send OTLP to `otel-node-collector-collector.<namespace>.svc:4317` (gRPC) or `:4318` (HTTP). The operator service routes to the same-node collector pod.
+- **Apps** send OTLP to `otel-node-collector-collector.<namespace>.svc:4317` (gRPC) or `:4318` (HTTP). The operator service routes to the same-node collector pod. All three signals are accepted: metrics go to Prometheus, logs to Loki, traces to Tempo.
+- **Probes and ScrapeConfigs** are scraped by the cluster collector, from any namespace, whatever their labels.
 - **ServiceMonitors/PodMonitors** are scraped automatically, from any namespace, with no labels needed. Label `opentelemetry.io/scope: cluster` routes a monitor to the cluster collector instead. Label `opentelemetry.io/scope: observability` marks the observability stack's own monitors — by default they're scraped in-cluster like everything else; set `lgtm.metaMonitoring.enabled=true` to reserve them for a separate meta-monitoring stack (see [`examples/values-meta-monitoring.yaml`](examples/values-meta-monitoring.yaml)).
 - **Dashboards**: any ConfigMap labelled `grafana_dashboard: "1"` in any namespace (folder via the `grafana_folder` annotation). Datasources and Grafana alert rules work the same with `grafana_datasource` / `grafana_alert` — note alert rules name their folder *inside* the provisioning file, not in an annotation. See [Alerting](#alerting).
 - **PromQL**: OTel metric names *and label names* are preserved 1:1 — quote both, e.g. `{"k8s.pod.cpu.usage", "k8s.namespace.name"="default"}` and `sum by ("k8s.node.name") (...)`. The underscored spelling (`k8s_namespace_name`) is **Loki's** — Loki's OTLP ingestion does sanitise attribute names, so it is right there and wrong here. Getting it wrong in a Prometheus query does not error: an underscored name is a legal label name that matches nothing, so you get an empty result rather than a complaint. `make lint` checks the shipped rules and dashboards for this.
+
+### Standard Kubernetes dashboards and alerts
+
+The dashboards, alerts and recording rules of kube-prometheus-stack are off by default, because this chart's own use OpenTelemetry metric names ([ADR-0005](../../docs/adrs/0005-otlp-push-scrapeless-prometheus.md)). To have both, install with [`examples/values-kubernetes-standard.yaml`](examples/values-kubernetes-standard.yaml). It adds node-exporter and kube-state-metrics, and the collectors scrape them with the labels the standard content expects. Prometheus evaluates the rules and sends alerts to Alertmanager, which needs a receiver from you (`kube-prometheus-stack.alertmanager.config`).
+
+[`scripts/check_stack.py`](../../scripts/check_stack.py) runs every dashboard and rule query against an installed stack and reports which have data. CI runs it on each pull request.
+
+### Sending telemetry to more destinations
+
+`collectors.extraExporters` sends a copy of any signal elsewhere, in addition to the bundled backends. For example, to look at traces in Jaeger as well:
+
+```yaml
+collectors:
+  extraExporters:
+    config:
+      otlp_grpc/jaeger:
+        endpoint: jaeger.jaeger.svc.cluster.local:4317
+        tls:
+          insecure: true
+    pipelines:
+      traces: [otlp_grpc/jaeger]
+```
 
 ### Target allocator
 
