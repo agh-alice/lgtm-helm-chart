@@ -147,8 +147,12 @@ def attributes(**kv):
     return [{"key": k.replace("_", "."), "value": {"stringValue": v}} for k, v in kv.items()]
 
 
-def round_trip(url, wait=60):
-    """Send one metric, log and trace as an app would, then look each of them up."""
+def round_trip(url, wait=180):
+    """Send one metric, log and trace as an app would, then look each of them up.
+
+    Most arrive within seconds. Span metrics take about a minute, because Tempo
+    calculates them from the traces and sends them on at intervals.
+    """
     trace, span, app = secrets.token_hex(16), secrets.token_hex(8), "check-" + secrets.token_hex(3)
     now = str(time.time_ns())
     res = {"attributes": attributes(service_name=app)}
