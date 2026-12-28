@@ -30,8 +30,9 @@ tests pass. The job can also be started by hand from the Actions page.
 The original raises the versions of the bundled charts itself, with Renovate, so this
 fork needs no dependency updates of its own.
 
-If both sides changed the same lines, the job fails and names the files. Then merge by
-hand:
+If both sides changed the same lines, the job fails and names the files. Expect this
+once when the original project accepts one of the changes above in a different form.
+Then merge by hand:
 
 ```console
 git fetch upstream

@@ -22,6 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
+      # In a fork, gh would otherwise address the original project.
+      GH_REPO: ${{ github.repository }}
     steps:
       # A deploy key, because the default token may not change workflow files, and
       # because pushes made with that token start no tests.
