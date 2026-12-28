@@ -238,6 +238,16 @@ jobs:
             \"name\":\"smoke-span\",\"kind\":2,\"startTimeUnixNano\":\"$START\",\"endTimeUnixNano\":\"$NOW\",
             \"attributes\":[{\"key\":\"http.method\",\"value\":{\"stringValue\":\"GET\"}}]}]}]}]}" \
             || fail "node collector rejected the OTLP test span"
+          # Applications push all three signals to the same endpoint. The receiver
+          # refuses a signal that no pipeline takes, so sending already tells.
+          curl -fsS -X POST localhost:14318/v1/metrics -H 'Content-Type: application/json' -d "{
+            \"resourceMetrics\":[{\"resource\":{\"attributes\":[{\"key\":\"service.name\",\"value\":{\"stringValue\":\"smoke-test\"}}]},
+            \"scopeMetrics\":[{\"metrics\":[{\"name\":\"smoke.metric\",\"gauge\":{\"dataPoints\":[{\"timeUnixNano\":\"$NOW\",\"asDouble\":1}]}}]}]}]}" \
+            || fail "node collector rejected the OTLP test metric"
+          curl -fsS -X POST localhost:14318/v1/logs -H 'Content-Type: application/json' -d "{
+            \"resourceLogs\":[{\"resource\":{\"attributes\":[{\"key\":\"service.name\",\"value\":{\"stringValue\":\"smoke-test\"}}]},
+            \"scopeLogs\":[{\"logRecords\":[{\"timeUnixNano\":\"$NOW\",\"body\":{\"stringValue\":\"smoke log\"}}]}]}]}" \
+            || fail "node collector rejected the OTLP test log"
 
           kubectl -n observability port-forward svc/tempo 13200:3200 >/dev/null 2>&1 &
           sleep 3
@@ -263,6 +273,17 @@ jobs:
           [ "$found" -eq 1 ] || fail "no OTel host metrics arrived in Prometheus"
           echo "metrics OK ($n series)"
 
+          # ── application metrics: pushed over OTLP → Prometheus ────────────
+          found=0
+          for i in $(seq 1 24); do
+            n=$(curl -fsS 'localhost:19090/api/v1/query' --data-urlencode 'query=count(last_over_time({"smoke.metric", job="smoke-test"}[10m]))' \
+              | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["data"]["result"]))' || echo 0)
+            if [ "$n" -gt 0 ]; then found=1; break; fi
+            sleep 5
+          done
+          [ "$found" -eq 1 ] || fail "the test metric never arrived in Prometheus"
+          echo "application metrics OK"
+
           # ── control plane: apiserver ServiceMonitor → cluster collector ──
           # The kube-prometheus-stack apiserver monitor authenticates with a
           # Secret-sourced token, which only reaches the collector through the
@@ -278,6 +299,38 @@ jobs:
           done
           [ "$found" -eq 1 ] || fail "no apiserver metrics arrived in Prometheus — is the cluster allocator masking the monitor's token?"
           echo "apiserver metrics OK ($n series)"
+
+          # ── Probe and ScrapeConfig → cluster collector ────────────────────
+          # Both point at Loki's /metrics, and carry the label by which Prometheus
+          # would select them itself: each must be scraped once, by the collector.
+          kubectl -n observability apply -f - <<'YAML'
+          apiVersion: monitoring.coreos.com/v1
+          kind: Probe
+          metadata: {name: smoke, labels: {release: lgtm}}
+          spec:
+            prober: {url: "loki.observability.svc:3100", path: /metrics}
+            targets: {staticConfig: {static: [smoke-target]}}
+          ---
+          apiVersion: monitoring.coreos.com/v1alpha1
+          kind: ScrapeConfig
+          metadata: {name: smoke, labels: {release: lgtm}}
+          spec:
+            staticConfigs: [{targets: ["loki.observability.svc:3100"]}]
+          YAML
+          for job in probe/observability/smoke scrapeConfig/observability/smoke; do
+            found=0
+            for i in $(seq 1 36); do
+              n=$(curl -fsS 'localhost:19090/api/v1/query' --data-urlencode "query=sum(up{job=\"$job\"})" \
+                | python3 -c 'import json,sys; r=json.load(sys.stdin)["data"]["result"]; print(int(float(r[0]["value"][1])) if r else 0)' || echo 0)
+              if [ "$n" -gt 0 ]; then found=1; break; fi
+              sleep 5
+            done
+            [ "$found" -eq 1 ] || fail "$job was never scraped"
+            n=$(curl -fsS 'localhost:19090/api/v1/query' --data-urlencode "query=count(up{job=\"$job\"})" \
+              | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["result"][0]["value"][1])')
+            [ "$n" -eq 1 ] || fail "$job is scraped $n times"
+          done
+          echo "Probe and ScrapeConfig OK"
 
           # ── span-metrics: Tempo metrics-generator → Prometheus ────────────
           # The SERVER test span above flows through Tempo's metrics-generator,
@@ -309,6 +362,18 @@ jobs:
           [ "$found" -eq 1 ] || fail "no container logs arrived in Loki"
           echo "logs OK"
 
+          # ── application logs: pushed over OTLP → Loki ─────────────────────
+          found=0
+          for i in $(seq 1 24); do
+            n=$(curl -fsS -G 'localhost:13100/loki/api/v1/query_range' \
+              --data-urlencode 'query={service_name="smoke-test"}' --data-urlencode 'limit=1' \
+              | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["data"]["result"]))' || echo 0)
+            if [ "$n" -gt 0 ]; then found=1; break; fi
+            sleep 5
+          done
+          [ "$found" -eq 1 ] || fail "the test log never arrived in Loki"
+          echo "application logs OK"
+
           # ── grafana: sidecars provisioned the datasources + dashboards ───
           GP=$(kubectl -n observability get secret grafana -o jsonpath='{.data.admin-password}' | base64 -d)
           kubectl -n observability port-forward svc/grafana 13000:80 >/dev/null 2>&1 &
@@ -318,8 +383,9 @@ jobs:
           db=$(curl -fsS -u "admin:$GP" 'localhost:13000/api/search?type=dash-db' | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')
           # Full default stack is on here, so every component-gated dashboard
           # provisions: 8 infra (home + 7 otel-*) + 6 component (loki, prometheus,
-          # otel-collector, grafana, tempo, pyroscope) = 14 (ADR-0011).
-          [ "$db" -ge 14 ] || fail "expected >=14 Grafana dashboards, got $db"
+          # otel-collector, grafana, tempo, pyroscope) = 14 (ADR-0011), minus
+          # otel-karpenter-nap, which lgtm.dashboards.exclude skips by default.
+          [ "$db" -ge 13 ] || fail "expected >=13 Grafana dashboards, got $db"
           echo "grafana OK ($ds datasources, $db dashboards)"
 
           # The component dashboards are gated on their component being enabled;
@@ -492,6 +558,27 @@ jobs:
             exit 1
           fi
           echo "collector logs clean"
+
+          # ADR-0005: Prometheus only stores. Checked here and not right after
+          # creating the Probe and ScrapeConfig above, to give it time to load them.
+          n=$(kubectl get --raw '/api/v1/namespaces/observability/services/prom-stack-prometheus:9090/proxy/api/v1/targets?state=active' \
+            | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["data"]["activeTargets"]))')
+          if [ "$n" -ne 0 ]; then
+            echo "::error::Prometheus scrapes $n targets itself, so they are collected twice"
+            exit 1
+          fi
+          echo "Prometheus has no targets of its own"
+
+          # When a collection of Tempo's metrics-generator fails, the series first
+          # seen in it can be missing from Prometheus for good, and only Tempo's own
+          # log says so (this is how grafana/tempo#8085 showed up here).
+          metrics=$(kubectl get --raw /api/v1/namespaces/observability/services/tempo:3200/proxy/metrics)
+          failed=$(awk '/^tempo_metrics_generator_registry_collections_failed_total/ {n += $NF} END {print n + 0}' <<<"$metrics")
+          if [ "$failed" -gt 0 ]; then
+            echo "::error::Tempo's metrics-generator failed $failed collections, so span-metrics are incomplete"
+            exit 1
+          fi
+          echo "Tempo collections clean"
 
           # ADR-0014: the target allocators are separate Deployments whose health
           # never reaches the OpenTelemetryCollector CR status, so a crashloop

@@ -432,3 +432,24 @@ Include at the `labels:` key's indent, e.g. with nindent 10.
 {{- $common := .root.Values.lgtm.alerting.commonLabels | default dict -}}
 {{- toYaml (mergeOverwrite (dict) (.labels | default dict) $common) -}}
 {{- end -}}
+
+{{/*
+Extra exporters (collectors.extraExporters). "definitions" renders the exporters
+themselves; "names" renders ", a, b" for one signal, to append to the exporters of
+its pipelines, and fails on a name that is not defined.
+*/}}
+{{- define "lgtm.collector.extraExporters.definitions" -}}
+{{- with .Values.collectors.extraExporters.config }}
+{{- toYaml . }}
+{{- end }}
+{{- end -}}
+
+{{- define "lgtm.collector.extraExporters.names" -}}
+{{- $extra := .root.Values.collectors.extraExporters -}}
+{{- range index $extra.pipelines .signal -}}
+{{- if not (hasKey $extra.config .) -}}
+{{- fail (printf "collectors.extraExporters.pipelines.%s names %q, which is not defined in collectors.extraExporters.config" $.signal .) -}}
+{{- end -}}
+, {{ . }}
+{{- end -}}
+{{- end -}}

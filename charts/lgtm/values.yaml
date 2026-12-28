@@ -61,8 +61,9 @@ lgtm:
     enabled: true
     # Grafana folder the dashboards land in (grafana_folder annotation).
     folder: Platform
-    # Dashboards to skip, by file basename (e.g. [otel-karpenter-nap]).
-    exclude: []
+    # Dashboards to skip, by file basename. otel-karpenter-nap is for Azure node
+    # auto-provisioning only; set this to [] to include it.
+    exclude: [otel-karpenter-nap]
 
   # Grafana-managed alert rules shipped with the chart, provisioned via the
   # alerts sidecar as ConfigMaps labelled grafana_alert: "1" (ADR-0015).
@@ -194,6 +195,19 @@ collectors:
   operatorNetworkPolicies:
     enabled: false
 
+  # Send a copy of the telemetry somewhere else as well, for example to Jaeger or
+  # to a central installation. The bundled destinations are not affected.
+  #   config    — exporters, in OpenTelemetry Collector format
+  #   pipelines — which of them receive each signal
+  # Applies to the node, cluster and Faro collectors. Every exporter has a queue
+  # of its own; what a destination cannot take in time is dropped for it alone.
+  extraExporters:
+    config: {}
+    pipelines:
+      metrics: []
+      logs: []
+      traces: []
+
   # resourcedetection processor for the node collector. Disabled when no
   # detectors are configured. Example for Azure (see examples/values-azure.yaml):
   #   detectors: [azure]
@@ -301,6 +315,12 @@ collectors:
     # or allowInsecureAuthSecrets; see collectors.<node|cluster>.targetAllocator
     # and ADR-0018.
     secretNamespaces: []
+
+    # Prometheus Operator scrape classes, for monitors that set scrapeClass. With
+    # a credentialsFile the collectors authenticate with their own, rotating
+    # service account token, so no credential passes through the allocator. See
+    # examples/values-kubernetes-standard.yaml.
+    scrapeClasses: []
 
   node:
     enabled: true
@@ -721,6 +741,13 @@ kube-prometheus-stack:
         matchLabels:
           prometheus.io/scrape: "false-disabled"
       podMonitorSelector:
+        matchLabels:
+          prometheus.io/scrape: "false-disabled"
+      # Without these, Prometheus itself scrapes the ones labelled release: <name>.
+      probeSelector:
+        matchLabels:
+          prometheus.io/scrape: "false-disabled"
+      scrapeConfigSelector:
         matchLabels:
           prometheus.io/scrape: "false-disabled"
 
@@ -1186,7 +1213,13 @@ tempo:
         service_graphs:
           wait: 10s
           max_items: 10000
-          enable_virtual_node_label: true
+          # Off because of a bug in Tempo 3.1.2 (grafana/tempo#8085): with the label
+          # on, Tempo rebuilds this processor every 10 seconds. That drops
+          # unfinished edges, resets the counters, and makes collections fail, which
+          # loses span-metrics as well. Fixed on Tempo's main branch; it can be
+          # turned on again with a release that has grafana/tempo#8086. Virtual
+          # nodes still appear without it, only the virtual_node label is missing.
+          enable_virtual_node_label: false
           enable_client_server_prefix: true
           dimensions:
             - http.method

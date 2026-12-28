@@ -51,8 +51,9 @@ lgtm:
     enabled: true
     # Grafana folder the dashboards land in (grafana_folder annotation).
     folder: Platform
-    # Dashboards to skip, by file basename (e.g. [otel-karpenter-nap]).
-    exclude: []
+    # Dashboards to skip, by file basename. otel-karpenter-nap is for Azure node
+    # auto-provisioning only; set this to [] to include it.
+    exclude: [otel-karpenter-nap]
 
   # Grafana-managed alert rules shipped with the chart, provisioned via the
   # alerts sidecar as ConfigMaps labelled grafana_alert: "1" (ADR-0015).
