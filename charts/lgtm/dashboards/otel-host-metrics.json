@@ -285,7 +285,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "${datasource}" },
-          "expr": "sum(rate({__name__=\"system.network.errors\", \"k8s.node.name\"=~\"$node\", device!~\"lo|veth.*|docker.*|br-.*|cni.*|cali.*|vxlan.*|cilium.*|lxc.*|flannel.*|tunl.*|kube-ipvs.*\"}[5m]))",
+          "expr": "sum(rate({__name__=\"system.network.errors\", \"k8s.node.name\"=~\"$node\", device=~\"eth.*|en[ospx].*|em[0-9]+\"}[5m]))",
           "legendFormat": "errors/s",
           "refId": "A"
         }
@@ -948,7 +948,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "${datasource}" },
-          "expr": "rate({__name__=\"system.network.io\", \"k8s.node.name\"=~\"$node\", device!~\"lo|veth.*|docker.*|br-.*|cni.*|cali.*|vxlan.*|cilium.*|lxc.*|flannel.*|tunl.*|kube-ipvs.*\"}[5m])",
+          "expr": "rate({__name__=\"system.network.io\", \"k8s.node.name\"=~\"$node\", device=~\"eth.*|en[ospx].*|em[0-9]+\"}[5m])",
           "legendFormat": "{{direction}}",
           "refId": "A"
         }
@@ -990,7 +990,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "${datasource}" },
-          "expr": "rate({__name__=\"system.network.packets\", \"k8s.node.name\"=~\"$node\", device!~\"lo|veth.*|docker.*|br-.*|cni.*|cali.*|vxlan.*|cilium.*|lxc.*|flannel.*|tunl.*|kube-ipvs.*\"}[5m])",
+          "expr": "rate({__name__=\"system.network.packets\", \"k8s.node.name\"=~\"$node\", device=~\"eth.*|en[ospx].*|em[0-9]+\"}[5m])",
           "legendFormat": "{{direction}}",
           "refId": "A"
         }
@@ -1032,13 +1032,13 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "${datasource}" },
-          "expr": "rate({__name__=\"system.network.errors\", \"k8s.node.name\"=~\"$node\", device!~\"lo|veth.*|docker.*|br-.*|cni.*|cali.*|vxlan.*|cilium.*|lxc.*|flannel.*|tunl.*|kube-ipvs.*\"}[5m])",
+          "expr": "rate({__name__=\"system.network.errors\", \"k8s.node.name\"=~\"$node\", device=~\"eth.*|en[ospx].*|em[0-9]+\"}[5m])",
           "legendFormat": "errors {{direction}}",
           "refId": "A"
         },
         {
           "datasource": { "type": "prometheus", "uid": "${datasource}" },
-          "expr": "rate({__name__=\"system.network.dropped\", \"k8s.node.name\"=~\"$node\", device!~\"lo|veth.*|docker.*|br-.*|cni.*|cali.*|vxlan.*|cilium.*|lxc.*|flannel.*|tunl.*|kube-ipvs.*\"}[5m])",
+          "expr": "rate({__name__=\"system.network.dropped\", \"k8s.node.name\"=~\"$node\", device=~\"eth.*|en[ospx].*|em[0-9]+\"}[5m])",
           "legendFormat": "dropped {{direction}}",
           "refId": "B"
         }
