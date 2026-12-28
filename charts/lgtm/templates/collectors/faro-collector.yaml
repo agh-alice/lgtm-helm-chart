@@ -86,6 +86,9 @@ spec:
             action: upsert
 
     exporters:
+      {{- with include "lgtm.collector.extraExporters.definitions" . }}
+      {{- . | nindent 6 }}
+      {{- end }}
       otlp_http/loki:
         endpoint: {{ include "lgtm.loki.otlpEndpoint" . }}
         {{- include "lgtm.collector.sendingQueue" (dict "root" . "storage" false) | nindent 8 }}
@@ -120,11 +123,11 @@ spec:
         logs:
           receivers: [faro]
           processors: [memory_limiter, resource]
-          exporters: [otlp_http/loki]
+          exporters: [otlp_http/loki{{ include "lgtm.collector.extraExporters.names" (dict "root" . "signal" "logs") }}]
         traces:
           receivers: [faro]
           processors: [memory_limiter, resource]
-          exporters: [otlp_grpc/tempo]
+          exporters: [otlp_grpc/tempo{{ include "lgtm.collector.extraExporters.names" (dict "root" . "signal" "traces") }}]
 
   resources:
     {{- toYaml .Values.collectors.faro.resources | nindent 4 }}

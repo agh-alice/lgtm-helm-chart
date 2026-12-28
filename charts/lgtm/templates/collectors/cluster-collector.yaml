@@ -227,6 +227,9 @@ spec:
               - set(time, Now()) where UnixNano(Now()) - time_unix_nano > 600000000000
 
     exporters:
+      {{- with include "lgtm.collector.extraExporters.definitions" . }}
+      {{- . | nindent 6 }}
+      {{- end }}
       # Prometheus native OTLP ingestion (HTTP, not gRPC)
       otlp_http/metrics:
         metrics_endpoint: {{ include "lgtm.prometheus.otlpEndpoint" . }}/v1/metrics
@@ -276,11 +279,11 @@ spec:
         metrics:
           receivers: [k8s_cluster, prometheus{{ if include "lgtm.httpcheck.enabled" . }}, http_check{{ end }}]
           processors: [memory_limiter, resource]
-          exporters: [otlp_http/metrics, debug]
+          exporters: [otlp_http/metrics, debug{{ include "lgtm.collector.extraExporters.names" (dict "root" . "signal" "metrics") }}]
         logs:
           receivers: [k8s_events]
           processors: [memory_limiter, resource/events, transform/events]
-          exporters: [otlp_http/loki]
+          exporters: [otlp_http/loki{{ include "lgtm.collector.extraExporters.names" (dict "root" . "signal" "logs") }}]
 
   {{- if .Values.collectors.persistentQueue.enabled }}
   {{- if .Values.collectors.persistentQueue.cluster.chownInitContainer }}

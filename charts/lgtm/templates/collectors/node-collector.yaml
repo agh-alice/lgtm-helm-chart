@@ -346,6 +346,9 @@ spec:
             action: upsert
 
     exporters:
+      {{- with include "lgtm.collector.extraExporters.definitions" . }}
+      {{- . | nindent 6 }}
+      {{- end }}
       # Prometheus native OTLP ingestion (HTTP, not gRPC)
       otlp_http/metrics:
         metrics_endpoint: {{ include "lgtm.prometheus.otlpEndpoint" . }}/v1/metrics
@@ -403,21 +406,21 @@ spec:
         metrics:
           receivers: [hostmetrics, prometheus, kubeletstats]
           processors: [memory_limiter{{- if .Values.collectors.resourceDetection.detectors }}, resourcedetection{{- end }}, resource]
-          exporters: [otlp_http/metrics, debug]
+          exporters: [otlp_http/metrics, debug{{ include "lgtm.collector.extraExporters.names" (dict "root" . "signal" "metrics") }}]
         # Metrics that applications push. A pipeline of their own, because only
         # these get Kubernetes attributes from the pod that sent them.
         metrics/otlp:
           receivers: [otlp]
           processors: [memory_limiter, k8s_attributes{{- if .Values.collectors.resourceDetection.detectors }}, resourcedetection{{- end }}, resource]
-          exporters: [otlp_http/metrics]
+          exporters: [otlp_http/metrics{{ include "lgtm.collector.extraExporters.names" (dict "root" . "signal" "metrics") }}]
         logs:
           receivers: [filelog, otlp]
           processors: [memory_limiter, k8s_attributes, transform/trace_context, resource]
-          exporters: [otlp_http/loki]
+          exporters: [otlp_http/loki{{ include "lgtm.collector.extraExporters.names" (dict "root" . "signal" "logs") }}]
         traces:
           receivers: [otlp]
           processors: [memory_limiter, k8s_attributes, resource]
-          exporters: [otlp_grpc/tempo]
+          exporters: [otlp_grpc/tempo{{ include "lgtm.collector.extraExporters.names" (dict "root" . "signal" "traces") }}]
 
   env:
     - name: K8S_NODE_NAME

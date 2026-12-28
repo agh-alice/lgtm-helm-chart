@@ -114,6 +114,22 @@
             "enabled": { "type": "boolean" }
           }
         },
+        "extraExporters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "config": { "type": "object" },
+            "pipelines": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "metrics": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                "logs": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                "traces": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+              }
+            }
+          }
+        },
         "resourceDetection": {
           "type": "object",
           "additionalProperties": false,

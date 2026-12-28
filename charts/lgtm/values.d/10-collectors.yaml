@@ -49,6 +49,19 @@ collectors:
   operatorNetworkPolicies:
     enabled: false
 
+  # Send a copy of the telemetry somewhere else as well, for example to Jaeger or
+  # to a central installation. The bundled destinations are not affected.
+  #   config    — exporters, in OpenTelemetry Collector format
+  #   pipelines — which of them receive each signal
+  # Applies to the node, cluster and Faro collectors. Every exporter has a queue
+  # of its own; what a destination cannot take in time is dropped for it alone.
+  extraExporters:
+    config: {}
+    pipelines:
+      metrics: []
+      logs: []
+      traces: []
+
   # resourcedetection processor for the node collector. Disabled when no
   # detectors are configured. Example for Azure (see examples/values-azure.yaml):
   #   detectors: [azure]
