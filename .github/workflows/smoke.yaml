@@ -293,6 +293,11 @@ jobs:
             sleep 5
           done
           [ "$found" -eq 1 ] || fail "no Tempo span-metrics in Prometheus"
+          # One span arriving does not mean that all do. When a collection fails,
+          # Tempo loses every series first seen in it, so none may fail.
+          failed=$(curl -fsS localhost:13200/metrics \
+            | awk '/^tempo_metrics_generator_registry_collections_failed_total/ {n += $NF} END {print n + 0}')
+          [ "$failed" -eq 0 ] || fail "Tempo's metrics-generator failed $failed collections, so span-metrics are incomplete"
           echo "span-metrics OK"
 
           # ── logs: filelog → Loki OTLP at :3100 (no gateway) ───────────────
