@@ -349,11 +349,6 @@ jobs:
             sleep 5
           done
           [ "$found" -eq 1 ] || fail "no Tempo span-metrics in Prometheus"
-          # One span arriving does not mean that all do. When a collection fails,
-          # Tempo loses every series first seen in it, so none may fail.
-          failed=$(curl -fsS localhost:13200/metrics \
-            | awk '/^tempo_metrics_generator_registry_collections_failed_total/ {n += $NF} END {print n + 0}')
-          [ "$failed" -eq 0 ] || fail "Tempo's metrics-generator failed $failed collections, so span-metrics are incomplete"
           echo "span-metrics OK"
 
           # ── logs: filelog → Loki OTLP at :3100 (no gateway) ───────────────
@@ -566,6 +561,17 @@ jobs:
             exit 1
           fi
           echo "collector logs clean"
+
+          # When a collection of Tempo's metrics-generator fails, the series first
+          # seen in it can be missing from Prometheus for good, and only Tempo's own
+          # log says so (this is how grafana/tempo#8085 showed up here).
+          metrics=$(kubectl get --raw /api/v1/namespaces/observability/services/tempo:3200/proxy/metrics)
+          failed=$(awk '/^tempo_metrics_generator_registry_collections_failed_total/ {n += $NF} END {print n + 0}' <<<"$metrics")
+          if [ "$failed" -gt 0 ]; then
+            echo "::error::Tempo's metrics-generator failed $failed collections, so span-metrics are incomplete"
+            exit 1
+          fi
+          echo "Tempo collections clean"
 
           # ADR-0014: the target allocators are separate Deployments whose health
           # never reaches the OpenTelemetryCollector CR status, so a crashloop
