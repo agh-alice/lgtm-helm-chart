@@ -1,0 +1,75 @@
+name: Update from the original project
+
+# Once a week, merges promptlylabs/lgtm-helm-chart into this fork as a pull request.
+# Their Renovate raises the versions of the bundled charts, so this fork needs no
+# dependency updates of its own. A person merges the pull request.
+
+on:
+  schedule:
+    # Tuesday: their weekly updates arrive on Monday.
+    - cron: "17 5 * * 2"
+  workflow_dispatch:
+
+concurrency:
+  group: sync-upstream
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # A deploy key, because the default token may not change workflow files, and
+      # because pushes made with that token start no tests.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          ssh-key: ${{ secrets.SYNC_DEPLOY_KEY }}
+
+      - name: Merge
+        id: merge
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/promptlylabs/lgtm-helm-chart.git
+          git fetch -q upstream main
+          branch="sync/$(git rev-parse --short upstream/main)"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "$branch exists already"
+            exit 0
+          fi
+          git switch -q -c "$branch"
+          version=$(scripts/sync_upstream.sh upstream/main)
+          if [ -n "$version" ]; then
+            echo "branch=$branch" >> "$GITHUB_OUTPUT"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          fi
+
+      # A pull request opened with the default token starts no tests, but a push to
+      # it with the deploy key does. So the last commit is pushed after opening it.
+      - name: Open the pull request
+        if: steps.merge.outputs.branch
+        env:
+          BRANCH: ${{ steps.merge.outputs.branch }}
+          VERSION: ${{ steps.merge.outputs.version }}
+        run: |
+          git push -q origin "HEAD~1:refs/heads/$BRANCH"
+          {
+            echo "Brings in the latest changes of [promptlylabs/lgtm-helm-chart](https://github.com/promptlylabs/lgtm-helm-chart)."
+            echo
+            echo "Merge it when the tests pass. If one of this fork's changes was accepted there, remove its row from FORK.md."
+            echo
+            echo "### New since the last update"
+            git log --no-merges --format='- %s' origin/main..upstream/main | sed 's/@/(at)/g; s/#\([0-9]\)/no. \1/g' | head -60
+          } > /tmp/body.md
+          for old in $(gh pr list --state open --json number,headRefName --jq '.[]|select(.headRefName|startswith("sync/"))|.number'); do
+            gh pr close "$old" --comment "Replaced by a newer update."
+          done
+          gh pr create --base main --head "$BRANCH" --title "Update from the original project: $VERSION" --body-file /tmp/body.md
+          sleep 5
+          git push -q origin "HEAD:refs/heads/$BRANCH"
