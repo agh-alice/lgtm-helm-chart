@@ -84,13 +84,19 @@ tempo:
           processors:
             - service-graphs
             - span-metrics
-          # Emit RED metrics as BOTH classic and native histograms. Native
-          # gives higher resolution at lower cardinality; classic
-          # _bucket/_sum/_count are still required by Grafana's built-in Service
-          # Graph view, which derives edge response-time from
-          # traces_service_graph_request_*_seconds_sum (native-only leaves it
-          # blank). Single global toggle — span-metrics and service-graphs alike.
-          generate_native_histograms: both
+          # Emit RED metrics as classic histograms only. Grafana's built-in
+          # Service Graph view needs them: it derives edge response-time from
+          # traces_service_graph_request_*_seconds_sum, which native-only leaves
+          # blank. Single global toggle — span-metrics and service-graphs alike.
+          #
+          # Not "both", although native gives higher resolution: in Tempo 3.1.2
+          # the native code path aborts a whole collection on an out-of-order
+          # sample, and every series first seen in that collection never reaches
+          # Prometheus. Request rates and the service graph are then too low, with
+          # nothing but "collecting metrics failed" in Tempo's log. Fixed on Tempo's
+          # main branch by grafana/tempo#7056; "both" is fine again in a release
+          # that has it.
+          generate_native_histograms: classic
 
     storage:
       trace:

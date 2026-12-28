@@ -12,6 +12,7 @@ organization: such settings belong in the values of whoever installs the chart.
 | Probe and ScrapeConfig resources are scraped | They were ignored |
 | `collectors.extraExporters` | Send a copy of any signal to another destination |
 | `collectors.targetAllocator.scrapeClasses` | Collectors can authenticate with their own token |
+| Tempo writes classic histograms only | With both types, Tempo 3.1.2 loses part of the metrics it calculates from traces |
 | Dashboards match disks and network cards of any kind of node | Panels were empty outside one cloud |
 | The Azure node auto-provisioning dashboard is off by default | It is empty everywhere else |
 | `examples/values-kubernetes-standard.yaml`, and a CI job that tests it | The kube-prometheus-stack dashboards and alerts, collected by OpenTelemetry |
