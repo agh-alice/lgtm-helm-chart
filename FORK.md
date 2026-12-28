@@ -1,0 +1,33 @@
+# About this fork
+
+A fork of [promptlylabs/lgtm-helm-chart](https://github.com/promptlylabs/lgtm-helm-chart).
+It carries general improvements only. Nothing here is specific to one cluster or
+organization: such settings belong in the values of whoever installs the chart.
+
+## Differences
+
+| Change | Why |
+|---|---|
+| Applications can push metrics and logs over OTLP, not only traces | They were refused |
+| Probe and ScrapeConfig resources are scraped | They were ignored |
+| `collectors.extraExporters` | Send a copy of any signal to another destination |
+| `collectors.targetAllocator.scrapeClasses` | Collectors can authenticate with their own token |
+| Dashboards match disks and network cards of any kind of node | Panels were empty outside one cloud |
+| The Azure node auto-provisioning dashboard is off by default | It is empty everywhere else |
+| `examples/values-kubernetes-standard.yaml`, and a CI job that tests it | The kube-prometheus-stack dashboards and alerts, collected by OpenTelemetry |
+
+Each change is a separate commit, so that it can be offered to the original project.
+A row disappears from this table once the change is accepted there.
+
+## Keeping up with the original
+
+```console
+git fetch upstream
+git merge upstream/main
+make values
+```
+
+Open the merge as a pull request. CI then installs the result on a test cluster, once
+as it comes and once with the standard dashboards and alerts.
+
+The chart version is the original's next patch version with a `-fork.N` suffix.
