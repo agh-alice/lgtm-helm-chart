@@ -317,18 +317,19 @@ spec:
       # body that starts with { but is not valid JSON. ignore logs the error and
       # continues to the next statement — the same forgiveness the filelog
       # parser's on_error: send provided.
+      # Records pushed over OTLP can bring IDs of their own; those are kept.
       transform/trace_context:
         error_mode: ignore
         log_statements:
           - context: log
             statements:
               {{- if .Values.collectors.node.flattenJsonLogBodies }}
-              - set(trace_id.string, attributes["traceId"]) where attributes["traceId"] != nil
-              - set(span_id.string, attributes["spanId"]) where attributes["spanId"] != nil
+              - set(trace_id.string, attributes["traceId"]) where attributes["traceId"] != nil and trace_id == TraceID(0x00000000000000000000000000000000)
+              - set(span_id.string, attributes["spanId"]) where attributes["spanId"] != nil and span_id == SpanID(0x0000000000000000)
               {{- else }}
               - merge_maps(cache, ParseJSON(body), "upsert") where IsString(body) and IsMatch(body, "^\\{")
-              - set(trace_id.string, cache["traceId"]) where cache["traceId"] != nil
-              - set(span_id.string, cache["spanId"]) where cache["spanId"] != nil
+              - set(trace_id.string, cache["traceId"]) where cache["traceId"] != nil and trace_id == TraceID(0x00000000000000000000000000000000)
+              - set(span_id.string, cache["spanId"]) where cache["spanId"] != nil and span_id == SpanID(0x0000000000000000)
               {{- end }}
 
       resource:
