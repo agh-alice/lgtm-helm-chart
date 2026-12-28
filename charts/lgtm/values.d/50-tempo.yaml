@@ -33,7 +33,13 @@ tempo:
         service_graphs:
           wait: 10s
           max_items: 10000
-          enable_virtual_node_label: true
+          # Off because of a bug in Tempo 3.1.2 (grafana/tempo#8085): with the label
+          # on, Tempo rebuilds this processor every 10 seconds. That drops
+          # unfinished edges, resets the counters, and makes collections fail, which
+          # loses span-metrics as well. Fixed on Tempo's main branch; it can be
+          # turned on again with a release that has grafana/tempo#8086. Virtual
+          # nodes still appear without it, only the virtual_node label is missing.
+          enable_virtual_node_label: false
           enable_client_server_prefix: true
           dimensions:
             - http.method
