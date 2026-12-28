@@ -67,6 +67,11 @@ spec:
       podMonitorSelector:
         matchLabels:
           opentelemetry.io/scope: cluster
+      # Probe and ScrapeConfig targets usually have no node, so the node
+      # collector's per-node strategy could not place them. They are all scraped
+      # here, whatever their labels.
+      probeSelector: {}
+      scrapeConfigSelector: {}
       {{- if .Values.collectors.targetAllocator.secretNamespaces }}
       # Namespaces the allocator watches Secrets in, for the monitors it selects
       # that reference one. Left unset by default (the operator then scopes the
