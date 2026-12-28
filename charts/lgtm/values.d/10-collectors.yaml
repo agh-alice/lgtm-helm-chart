@@ -170,6 +170,12 @@ collectors:
     # and ADR-0018.
     secretNamespaces: []
 
+    # Prometheus Operator scrape classes, for monitors that set scrapeClass. With
+    # a credentialsFile the collectors authenticate with their own, rotating
+    # service account token, so no credential passes through the allocator. See
+    # examples/values-kubernetes-standard.yaml.
+    scrapeClasses: []
+
   node:
     enabled: true
     # PriorityClass for the DaemonSet. system-node-critical is built into every

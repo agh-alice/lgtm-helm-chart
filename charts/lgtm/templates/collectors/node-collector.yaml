@@ -71,6 +71,10 @@ spec:
       podMonitorSelector:
         matchExpressions:
           {{- include "lgtm.node.scopeMatchExpressions" . | nindent 10 }}
+      {{- with .Values.collectors.targetAllocator.scrapeClasses }}
+      scrapeClasses:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- if .Values.collectors.targetAllocator.secretNamespaces }}
       # Namespaces the allocator watches Secrets in, for the monitors it selects
       # that reference one. Left unset by default (the operator then scopes the
