@@ -404,8 +404,14 @@ spec:
           receivers: [hostmetrics, prometheus, kubeletstats]
           processors: [memory_limiter{{- if .Values.collectors.resourceDetection.detectors }}, resourcedetection{{- end }}, resource]
           exporters: [otlp_http/metrics, debug]
+        # Metrics that applications push. A pipeline of their own, because only
+        # these get Kubernetes attributes from the pod that sent them.
+        metrics/otlp:
+          receivers: [otlp]
+          processors: [memory_limiter, k8s_attributes{{- if .Values.collectors.resourceDetection.detectors }}, resourcedetection{{- end }}, resource]
+          exporters: [otlp_http/metrics]
         logs:
-          receivers: [filelog]
+          receivers: [filelog, otlp]
           processors: [memory_limiter, k8s_attributes, transform/trace_context, resource]
           exporters: [otlp_http/loki]
         traces:
