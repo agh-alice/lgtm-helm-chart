@@ -407,7 +407,7 @@ jobs:
           # Full default stack: 8 otel-collector + 7 loki + 5 prometheus + 5 tempo = 25.
           # Counts are RENDERED rules, not `- uid:` lines: the otel-collector pack
           # expands two of its rules through range loops (per signal, per collector).
-          [ "$rules" -ge 25 ] || fail "expected >=25 provisioned Grafana alert rules, got $rules"
+          [ "$rules" -ge 26 ] || fail "expected >=26 provisioned Grafana alert rules, got $rules"
           # /api/folders, not /api/v1/provisioning/folders — the latter 404s
           # (provisioning has no folders endpoint; the folder is created as a
           # side effect of the rule group naming it).
@@ -515,7 +515,7 @@ jobs:
                   if expr.startswith("absent(") and result:
                       bad.append(f"{uid}: absent() rule is TRUE on a healthy stack, so it "
                                  f"fires on day one — the series it guards does not exist: {expr}")
-                  if uid == "lgtm-otelcol-targetallocator-restarting" and not result:
+                  if uid in ("lgtm-otelcol-targetallocator-restarting", "lgtm-otelcol-node-collector-missing") and not result:
                       bad.append(f"{uid}: matches zero series, so the guard is inert — check the "
                                  f"label spelling against translationStrategy: NoTranslation: {expr}")
 
