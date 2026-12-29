@@ -158,7 +158,8 @@ lgtm:
 #   node    — DaemonSet: OTLP ingest, hostmetrics, kubeletstats, container logs,
 #             per-node scraping of unlabelled ServiceMonitors/PodMonitors
 #   cluster — StatefulSet (1 replica): k8s_cluster + k8s_events receivers,
-#             ServiceMonitors labelled opentelemetry.io/scope: cluster
+#             ServiceMonitors labelled opentelemetry.io/scope: cluster, and
+#             all Probes and ScrapeConfigs
 #   faro    — Deployment: browser telemetry (Grafana Faro SDK), off by default
 
 collectors:
@@ -417,10 +418,11 @@ collectors:
     # target groups, not the telemetry volume.
     #
     # The default is adequate ONLY for small target sets. Real datapoint from a
-    # modest 3-node production cluster: the CLUSTER allocator, which selects just
-    # the scope=cluster monitors, sits at 52Mi against this 64Mi limit — 81%
-    # utilisation with no headroom; the NODE allocator, which selects every other
-    # monitor in the cluster (19 target groups there), OOMKills at 64Mi outright.
+    # modest 3-node production cluster: the CLUSTER allocator, with only the
+    # scope=cluster monitors to select, sat at 52Mi, which left too little room
+    # under the 64Mi it had then (now 128Mi); the NODE allocator, which selects
+    # every other monitor in the cluster (19 target groups there), OOMKills at
+    # 64Mi outright.
     # Raise limits.memory if you run more than a handful of monitors. Note an
     # OOMKilling allocator is easy to miss: it is a separate pod whose health is
     # not reflected in the OpenTelemetryCollector CR status, so an ArgoCD
@@ -471,13 +473,16 @@ collectors:
       fsGroup: 10001
     securityContext: {}
     # Target allocator sizing — see collectors.node.targetAllocator.resources for
-    # what drives it. This allocator selects only the scope=cluster monitors, so
-    # its target set is the small case: 52Mi of this 64Mi limit on the cluster
-    # referenced there.
+    # what drives it. This allocator selects the scope=cluster monitors, and every
+    # Probe and ScrapeConfig in the cluster (except scope=observability with a
+    # meta stack). Without any of those two kinds its target set is the small
+    # case: 52Mi on the cluster referenced there. On an idle kind cluster, 50
+    # Probes with 5 targets each added about 12Mi, and 200 got it OOMKilled at
+    # 64Mi. That also stops the apiserver and CoreDNS scrapes.
     targetAllocator:
       resources:
         limits:
-          memory: 64Mi
+          memory: 128Mi
         requests:
           cpu: 5m
           memory: 32Mi
@@ -493,6 +498,9 @@ collectors:
       # ingresses. networkPolicy below narrows that to the cluster collector on
       # clusters whose CNI enforces NetworkPolicy. mTLS is the correct fix; this
       # is the stop-gap until you enable it.
+      # The same goes for the credentials of Probes and ScrapeConfigs, which this
+      # allocator selects from every namespace: those whose Secrets are in the
+      # release namespace, or in collectors.targetAllocator.secretNamespaces.
       allowInsecureAuthSecrets: true
       # mTLS between this allocator and its collector. Rendered verbatim as
       # spec.targetAllocator.mtls; when enabled it supersedes

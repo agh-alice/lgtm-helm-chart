@@ -4,7 +4,7 @@ type: adr
 title: OTLP-push telemetry with a scrape-less, storage-only Prometheus
 status: accepted
 created: 2026-06-12
-updated: 2026-07-02
+updated: 2026-12-29
 owners: [ca-moes]
 visibility: internal
 audience: [platform-engineer]
@@ -29,8 +29,8 @@ The classic kube-prometheus-stack model has Prometheus scrape everything (node-e
 
 We keep the reference telemetry architecture as the chart's defaults:
 
-- Three collector CRs: a **node collector** (DaemonSet: OTLP ingest, hostmetrics, kubeletstats, filelog, plus per-node scraping of unlabelled ServiceMonitors via target allocator), a **cluster collector** (single-replica StatefulSet: k8s_cluster, k8s_events, and ServiceMonitors labelled `opentelemetry.io/scope: cluster`), and an optional **Faro collector** (browser telemetry).
-- Prometheus runs with `enableOTLPReceiver`, `translationStrategy: NoTranslation` (OTel metric names preserved 1:1), promoted k8s/service resource attributes, a 30m out-of-order window — and its own ServiceMonitor/PodMonitor selectors pinned to a never-matching label, so it scrapes nothing.
+- Three collector CRs: a **node collector** (DaemonSet: OTLP ingest, hostmetrics, kubeletstats, filelog, plus per-node scraping of unlabelled ServiceMonitors via target allocator), a **cluster collector** (single-replica StatefulSet: k8s_cluster, k8s_events, ServiceMonitors labelled `opentelemetry.io/scope: cluster`, and all Probes and ScrapeConfigs (except `scope: observability` with a meta stack), whose targets usually have no node), and an optional **Faro collector** (browser telemetry).
+- Prometheus runs with `enableOTLPReceiver`, `translationStrategy: NoTranslation` (OTel metric names preserved 1:1), promoted k8s/service resource attributes, a 30m out-of-order window — and its own ServiceMonitor, PodMonitor, Probe and ScrapeConfig selectors pinned to a never-matching label, so it scrapes nothing.
 - node-exporter and kube-state-metrics are disabled; hostmetrics and k8s_cluster receivers replace them. Alertmanager is disabled; alerting is Grafana-managed.
 - The shipped dashboards are OTel-native (they query `system.*`, `k8s.*`, `container.*` names) and depend on this flow.
 
@@ -87,3 +87,22 @@ collector's target-allocator selector is keyed on `lgtm.metaMonitoring.enabled`:
 Because the label is applied either way, moving between the two modes is just this flag — no
 re-labelling. This changed the default from the original addendum, where `scope: observability`
 was scraped by neither in-cluster collector.
+
+## Addendum (2026-12-29) — Probes and ScrapeConfigs
+
+The decision above first named only ServiceMonitors and PodMonitors. Until chart 0.51.0 the collectors
+ignored `Probe` and `ScrapeConfig` resources, because an allocator selects neither kind without a
+selector for it. The bundled Prometheus did select them, but only those labelled
+`release: <release name>`, so it was not the scrape-less store this ADR describes.
+
+- **The cluster collector scrapes all Probes and ScrapeConfigs**, from any namespace and with no
+  labels needed. The node collector is not an option: these targets usually have no node, and its
+  `per-node` strategy does not assign such targets.
+- **The bundled Prometheus selects neither kind.** Its selectors are pinned to the same
+  never-matching label as those for ServiceMonitors and PodMonitors.
+- **`scope: observability` works as it does for monitors.** With `lgtm.metaMonitoring.enabled`, Probes
+  and ScrapeConfigs with that label are left to the meta stack. `scope: cluster` makes no difference
+  here, as they all go to the cluster collector.
+
+The cluster allocator therefore no longer selects only `scope: cluster` resources. ADR-0018 covers
+what that means for credentials.

@@ -4,7 +4,7 @@ type: adr
 title: How target allocators deliver Secret-sourced credentials to the collectors
 status: accepted
 created: 2026-09-14
-updated: 2026-09-14
+updated: 2026-12-29
 owners: [ca-moes]
 visibility: internal
 audience: [platform-engineer]
@@ -61,6 +61,16 @@ allocator deliver their credentials:**
 - `collectors.cluster.targetAllocator.allowInsecureAuthSecrets: true` by default. This allocator
   selects only `scope: cluster` monitors (ADR-0005), so the only credential it serves out of the box
   is `prom-stack-prometheus-token`.
+
+  > **Addendum (0.51.0).** This allocator now also selects every Probe and ScrapeConfig, whatever
+  > their namespace and labels (except `scope: observability` with a meta stack). Out of the box the
+  > served credential is still the only one, because the chart ships neither kind. But as soon as a
+  > Probe or ScrapeConfig references a Secret that the allocator can read, `/scrape_configs` serves
+  > that credential over plain HTTP too. By default those are the Secrets of the release namespace;
+  > `collectors.targetAllocator.secretNamespaces` adds more. The NetworkPolicy below protects them in
+  > the same way, and only where the CNI enforces it. Whoever uses Probes or ScrapeConfigs with
+  > credentials on another CNI should enable mTLS.
+
 - A **NetworkPolicy** on the cluster allocator admits only the cluster collector's pods
   (`collectors.cluster.targetAllocator.networkPolicy`, on by default, with `extraIngress` for
   additional sources). Selectors are the operator's own `SelectorLabels` — `component` plus
@@ -146,3 +156,17 @@ the 89.2.4 → 90.0.0 chart diff, and the failure is reproduced by the smoke tes
 Medium for the NetworkPolicy's portability: kubelet probes and host-originated traffic are
 CNI-dependent under an ingress policy. The smoke run on kind is the first check; clusters whose CNI
 blocks probes can disable the policy or extend `extraIngress`.
+
+## Addendum (2026-12-29) — why the default stays with Probes and ScrapeConfigs
+
+The addendum under Decision describes what the cluster allocator serves since chart 0.51.0. **We accept
+this and keep `allowInsecureAuthSecrets: true`.** Out of the box nothing changes, and on a CNI that does
+not enforce NetworkPolicies the token above was already readable by any pod. What is new is that these
+credentials may belong to systems outside the cluster.
+
+The alternative was to require mTLS for Probes and ScrapeConfigs with credentials. The setting applies
+to the whole allocator, so masking these would also mask the token of the apiserver monitor. It would
+take a second allocator, and with it another collector, to separate the two.
+
+mTLS remains the recommended setup, and the chart README now says to enable it before creating a Probe
+or ScrapeConfig with credentials on a cluster that does not enforce NetworkPolicies.
