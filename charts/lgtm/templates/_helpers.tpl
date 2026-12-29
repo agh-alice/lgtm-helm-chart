@@ -114,6 +114,10 @@ extension that does not exist and fail config validation at startup.
 {{- $batch := $root.Values.collectors.batch -}}
 sending_queue:
   enabled: true
+  {{- if .wait }}
+  # A full queue makes the sender wait instead of refusing its data.
+  block_on_overflow: true
+  {{- end }}
   {{- if and $root.Values.collectors.persistentQueue.enabled .storage }}
   # Durable on-disk queue (ADR-0011) — survives collector restarts. The
   # file_storage/queue extension and its volume are defined on each collector.

@@ -191,6 +191,12 @@ collectors:
       traces: [otlp_grpc/jaeger]
 ```
 
+**A second destination for logs changes what happens in a burst.** The node collector waits when Loki is slow or away, so logs arrive late and are not dropped. With Loki as the only destination it also stops reading while its own memory runs short. With another exporter for logs that second protection is off, because repeating a batch sends it to every exporter again: in tests with collector 0.165.0 lines arrived twice, some were missing without any counter showing it, and an unreachable second destination stopped nearly all logs. The same goes for a collector of your own that combines `retry_on_failure` on the `filelog` receiver with several log exporters.
+
+Either way, a pause can only last as long as the log files do: if the kubelet rotates a pod's log twice during one pause, the file in between is not read.
+
+**To judge whole traces before they are stored** (tail sampling), point `lgtm.endpoints.tempoOtlpGrpc` at a gateway collector of your own that forwards to Tempo. Tempo's metrics-generator then counts only the traces that your gateway keeps, and `extraExporters` for traces still get all of them.
+
 ### Target allocator
 
 Each of the node and cluster collectors gets a **target allocator** — a separate Deployment the OTel operator creates, which watches ServiceMonitors/PodMonitors and hands the resulting scrape targets to the collector. Two things about it are worth knowing before you run this in anger.
