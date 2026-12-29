@@ -27,6 +27,13 @@ kube-prometheus-stack:
     enabled: true
   alertmanager:
     enabled: true
+    alertmanagerSpec:
+      # Alertmanager saves silences when it stops, and otherwise only every 15
+      # minutes, so a crash loses the newest ones. They also need a volume:
+      # alertmanagerSpec.storage.volumeClaimTemplate.
+      additionalArgs:
+        - name: data.maintenance-interval
+          value: 1m
   grafana:
     # Grafana itself is a separate dependency; this only ships the dashboards.
     forceDeployDashboards: true
