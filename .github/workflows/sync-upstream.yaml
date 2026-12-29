@@ -9,7 +9,6 @@ on:
     # Tuesday: their weekly updates arrive on Monday. Twice, because GitHub skips
     # a scheduled run now and then; without anything new the job does nothing.
     - cron: "17 5,9 * * 2"
-    - cron: "*/30 * * * 2,3" # only to see whether schedules work here at all; remove
   workflow_dispatch:
 
 concurrency:
