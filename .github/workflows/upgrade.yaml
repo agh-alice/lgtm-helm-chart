@@ -1,0 +1,91 @@
+name: Upgrade
+
+# Installs the chart as it is on the target branch, stores data, upgrades to this pull
+# request and checks that the data is still there. Fields that Kubernetes does not let a
+# release change, such as a StatefulSet's volumes, fail here and not in a running cluster.
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: Version to upgrade from (a tag, branch or commit of this repository)
+        default: main
+
+concurrency:
+  group: upgrade-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      N: observability
+      VALUES: charts/lgtm/examples/values-kubernetes-standard.yaml
+      # Alertmanager has no volume by default, and silences need one.
+      SET: >-
+        --set pyroscope.enabled=false
+        --set kube-prometheus-stack.alertmanager.enabled=true
+        --set kube-prometheus-stack.alertmanager.alertmanagerSpec.storage.volumeClaimTemplate.spec.resources.requests.storage=1Gi
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check out the version to upgrade from
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.from || github.base_ref }}
+          path: before
+
+      - uses: azure/setup-helm@v5
+
+      - name: Build chart dependencies
+        run: |
+          make deps
+          make -C before deps
+
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: upgrade
+
+      - name: Install the old version
+        run: |
+          cat > wait.sh <<'W'
+          for w in daemonset/otel-node-collector-collector statefulset/otel-cluster-collector-collector \
+                   statefulset/loki statefulset/tempo deploy/grafana \
+                   statefulset/prometheus-prom-stack-prometheus statefulset/alertmanager-prom-stack-alertmanager; do
+            for i in $(seq 1 60); do kubectl -n "$N" get "$w" >/dev/null 2>&1 && break; sleep 5; done
+            kubectl -n "$N" rollout status "$w" --timeout=300s || exit 1
+          done
+          W
+          old="before/$VALUES"; [ -f "$old" ] || old=/dev/null # the original project does not have it
+          helm install lgtm before/charts/lgtm -n "$N" --create-namespace -f "$old" $SET --set collectors.enabled=false --timeout 10m
+          kubectl -n "$N" wait deploy --all --for=condition=Available --timeout=480s
+          helm upgrade lgtm before/charts/lgtm -n "$N" -f "$old" $SET --timeout 10m
+          bash wait.sh
+
+      - name: Store a metric, a log line, a trace and a silence
+        run: python3 scripts/check_upgrade.py -n "$N" mark /tmp/state.json
+
+      - name: Upgrade
+        run: |
+          # Helm does not touch CRDs that exist already; GitOps tools do.
+          helm show crds charts/lgtm | kubectl apply --server-side --force-conflicts -f - >/dev/null
+          helm upgrade lgtm charts/lgtm -n "$N" -f "$VALUES" $SET --timeout 10m
+          sleep 30
+          bash wait.sh
+
+      - name: Check that everything is still there, and that new data arrives
+        run: |
+          python3 scripts/check_upgrade.py -n "$N" verify /tmp/state.json
+          python3 scripts/check_upgrade.py -n "$N" mark /tmp/new.json
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl -n "$N" get pods,pvc
+          kubectl -n "$N" get events --sort-by=.lastTimestamp | tail -20

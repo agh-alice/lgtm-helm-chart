@@ -46,7 +46,8 @@ If the new release does not have them, remove the image all the same, and set
 
 Every Tuesday, [`sync-upstream.yaml`](.github/workflows/sync-upstream.yaml) merges the
 original project and opens a pull request. CI installs the result on a test cluster,
-once as it comes and once with the standard dashboards and alerts. Merge it when the
+once as it comes and once with the standard dashboards and alerts,
+and upgrades an installation of the current version, with data in it, to the new one. Merge it when the
 tests pass. The job can also be started by hand from the Actions page.
 
 The original raises the versions of the bundled charts itself, with Renovate, so this
