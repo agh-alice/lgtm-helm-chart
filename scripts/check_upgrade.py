@@ -35,6 +35,19 @@ def wait(look, seconds):
         time.sleep(5)
 
 
+def send(address, body):
+    """Post until it is accepted. Pods are ready some seconds before their Service answers."""
+    answer = [None, "no answer"]
+
+    def accepted():
+        answer[:] = stack.http(address, body)
+        return answer[0] == 200
+
+    if not wait(accepted, 180):
+        sys.exit(f"{address} did not accept the test data: HTTP {answer[0]} {str(answer[1])[:300]}")
+    return answer[1]
+
+
 def lookups(url, state):
     """One function for each stored thing that tells whether it can be read."""
     name, trace, silence = state["name"], state["trace"], state["silence"]
@@ -70,14 +83,12 @@ def store(url):
              "startTimeUnixNano": str(now), "endTimeUnixNano": str(now + 5_000_000)}]}]}]},
     }
     for signal, body in bodies.items():
-        status = stack.http(f'{url["otlp"]}/v1/{signal}', body)[0]
-        if status != 200:
-            sys.exit(f"the collector refused the test {signal}: HTTP {status}")
+        send(f'{url["otlp"]}/v1/{signal}', body)
     start = datetime.datetime.now(datetime.timezone.utc)
-    silence = stack.http(f'{url["alertmanager"]}/api/v2/silences', {
+    silence = send(f'{url["alertmanager"]}/api/v2/silences', {
         "matchers": [{"name": "alertname", "value": name, "isRegex": False, "isEqual": True}],
         "startsAt": start.isoformat(), "endsAt": (start + datetime.timedelta(days=1)).isoformat(),
-        "createdBy": "check_upgrade.py", "comment": "set before the upgrade"})[1]["silenceID"]
+        "createdBy": "check_upgrade.py", "comment": "set before the upgrade"})["silenceID"]
     return {"name": name, "trace": trace, "silence": silence, "time": now // 10**9}
 
 
