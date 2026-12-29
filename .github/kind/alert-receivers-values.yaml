@@ -1,0 +1,18 @@
+# Alertmanager sends every alert to the stand-ins in alert-receivers.yaml.
+kube-prometheus-stack:
+  alertmanager:
+    config:
+      global:
+        smtp_smarthost: receivers.observability.svc:1025
+        smtp_from: alerts@example.org
+        smtp_require_tls: false
+      route:
+        receiver: everywhere
+        group_by: [alertname]
+        group_wait: 5s
+        routes: null # the chart's default sends Watchdog to nobody
+      receivers:
+        - name: everywhere
+          webhook_configs: [{url: "http://receivers.observability.svc:8080/webhook"}]
+          slack_configs: [{api_url: "http://receivers.observability.svc:8080/slack", channel: "#alerts"}]
+          email_configs: [{to: oncall@example.org}]

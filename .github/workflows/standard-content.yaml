@@ -18,6 +18,7 @@ jobs:
     timeout-minutes: 40
     env:
       VALUES: charts/lgtm/examples/values-kubernetes-standard.yaml
+      RECEIVERS: .github/kind/alert-receivers-values.yaml
     steps:
       - uses: actions/checkout@v7
 
@@ -50,13 +51,13 @@ jobs:
       - name: "Phase 1: install with collectors disabled"
         run: |
           helm install lgtm charts/lgtm -n observability --create-namespace \
-            -f "$VALUES" --set collectors.enabled=false --set pyroscope.enabled=false --timeout 10m
+            -f "$VALUES" -f "$RECEIVERS" --set collectors.enabled=false --set pyroscope.enabled=false --timeout 10m
           kubectl -n observability wait deploy --all --for=condition=Available --timeout=480s
 
       - name: "Phase 2: enable collectors"
         run: |
           helm upgrade lgtm charts/lgtm -n observability \
-            -f "$VALUES" --set pyroscope.enabled=false --timeout 10m
+            -f "$VALUES" -f "$RECEIVERS" --set pyroscope.enabled=false --timeout 10m
           for w in daemonset/otel-node-collector-collector statefulset/otel-cluster-collector-collector \
                    deploy/otel-node-collector-targetallocator deploy/otel-cluster-collector-targetallocator \
                    statefulset/prometheus-prom-stack-prometheus statefulset/alertmanager-prom-stack-alertmanager; do
@@ -66,6 +67,27 @@ jobs:
             done
             kubectl -n observability rollout status "$w" --timeout=300s
           done
+
+      - name: Check that alerts arrive by webhook, Slack and email
+        run: |
+          kubectl apply -f .github/kind/alert-receivers.yaml
+          kubectl -n observability wait pod/receivers --for=condition=Ready --timeout=180s
+          mails=/api/v1/namespaces/observability/services/receivers:8025/proxy/api/v1/messages
+          # Watchdog always fires. Alertmanager repeats what could not be delivered.
+          for i in $(seq 1 60); do
+            got=$(kubectl -n observability logs receivers -c http | grep Watchdog || true)
+            webhook=$(grep -c 'RECEIVED /webhook' <<<"$got" || true)
+            slack=$(grep -c 'RECEIVED /slack' <<<"$got" || true)
+            email=$(kubectl get --raw "$mails" | jq '[.messages[]|select(.Subject|test("Watchdog"))]|length')
+            [ "$webhook" -gt 0 ] && [ "$slack" -gt 0 ] && [ "$email" -gt 0 ] && break
+            sleep 5
+          done
+          echo "Watchdog arrived by webhook: $webhook, Slack: $slack, email: $email"
+          [ "$webhook" -gt 0 ] && [ "$slack" -gt 0 ] && [ "$email" -gt 0 ] || {
+            echo "::error::an alert did not arrive everywhere"
+            kubectl -n observability logs sts/alertmanager-prom-stack-alertmanager -c alertmanager --tail=30
+            exit 1
+          }
 
       - name: Collect long enough for 5-minute rates and recording rules
         run: sleep 480
