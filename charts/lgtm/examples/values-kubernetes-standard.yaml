@@ -50,6 +50,10 @@ kube-prometheus-stack:
   # kubelet.serviceMonitor.metricRelabelings, or API server metrics count twice.
 
 collectors:
+  cluster:
+    targetAllocator:
+      # Not needed with the scrape class below: no token passes through the allocator.
+      allowInsecureAuthSecrets: false
   targetAllocator:
     scrapeClasses:
       - name: kube-prometheus-stack-control-plane

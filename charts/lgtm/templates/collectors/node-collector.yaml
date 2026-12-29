@@ -291,6 +291,11 @@ spec:
       # Pod/namespace metadata enrichment for logs, traces and pushed metrics
       k8s_attributes:
         auth_type: serviceAccount
+        # Watch only this node's pods, not the whole cluster's from every node.
+        # Enough, because logs are read and OTLP is received on the pod's own node
+        # (the Service has internalTrafficPolicy: Local).
+        filter:
+          node_from_env_var: K8S_NODE_NAME
         extract:
           metadata:
             - k8s.namespace.name

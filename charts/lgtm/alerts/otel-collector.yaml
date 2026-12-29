@@ -117,6 +117,30 @@ groups:
         data:
           {{- include "lgtm.alerting.query" (dict "root" $ "threshold" 0.05 "expr" (printf `sum(rate(otelcol_receiver_refused_%s_total[5m])) / clamp_min(sum(rate(otelcol_receiver_accepted_%s_total[5m])) + sum(rate(otelcol_receiver_refused_%s_total[5m])), 1)` $signal.kind $signal.kind $signal.kind)) | nindent 10 }}
 {{- end }}
+{{- if .Values.collectors.node.enabled }}
+
+      # The absent rule below sees only that ALL node collectors are gone. One dead
+      # collector leaves no up == 0 behind either: its targets are assigned to
+      # nobody else, so the node's metrics and logs just stop. Compared with what
+      # the DaemonSet wants, so nodes it must not run on do not count.
+      - uid: lgtm-otelcol-node-collector-missing
+        title: OTel node collector missing on a node
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        isPaused: false
+        annotations:
+          summary: At least one node has no working OTel node collector
+          description: >-
+            Fewer node collectors are ready than the DaemonSet wants. The nodes concerned deliver no
+            metrics and no container logs, and nothing else reports it. Find them with
+            kubectl get pods -o wide, in the release's namespace.
+        labels:
+          {{- include "lgtm.alerting.labels" (dict "root" . "labels" (dict "severity" "critical" "component" "otel-collector")) | nindent 10 }}
+        data:
+          {{- include "lgtm.alerting.query" (dict "root" . "expr" `max by ("k8s.daemonset.name") ({"k8s.daemonset.desired_scheduled_nodes", "k8s.daemonset.name"="otel-node-collector-collector"}) - max by ("k8s.daemonset.name") ({"k8s.daemonset.ready_nodes", "k8s.daemonset.name"="otel-node-collector-collector"})`) | nindent 10 }}
+{{- end }}
 {{- range $collector := (list "node" "cluster") }}
 {{- if (index $.Values.collectors $collector).enabled }}
 
