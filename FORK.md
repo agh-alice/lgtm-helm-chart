@@ -16,6 +16,7 @@ organization: such settings belong in the values of whoever installs the chart.
 | Dashboards match disks and network cards of any kind of node | Panels were empty outside one cloud |
 | The Azure node auto-provisioning dashboard is off by default | It is empty everywhere else |
 | `lgtm.alerting.engine: prometheus` | The chart's own alert rules go to Alertmanager like all others, and silences survive a restart of Grafana |
+| The memory limiter of the cluster and Faro collectors follows `resources.limits.memory` | It was fixed at 400 MiB, so a larger limit had no effect |
 | `collectors.node.logs` | Leave out, drop or mask log lines before they are stored |
 | [`examples/values-kubernetes-standard.yaml`](charts/lgtm/examples/values-kubernetes-standard.yaml), and a CI job that tests it | The kube-prometheus-stack dashboards and alerts, collected by OpenTelemetry |
 
