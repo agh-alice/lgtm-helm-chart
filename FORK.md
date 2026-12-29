@@ -8,8 +8,6 @@ organization: such settings belong in the values of whoever installs the chart.
 
 | Change | Why |
 |---|---|
-| Applications can push metrics and logs over OTLP, not only traces | They were refused |
-| Probe and ScrapeConfig resources are scraped | They were ignored |
 | `collectors.extraExporters` | Send a copy of any signal to another destination |
 | `collectors.targetAllocator.scrapeClasses` | Collectors can authenticate with their own token |
 | Tempo runs from [our own image](#the-temporary-tempo-image) | Tempo 3.1.2 loses most of the service graph and some span metrics |

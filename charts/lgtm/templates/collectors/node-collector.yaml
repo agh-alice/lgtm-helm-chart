@@ -396,6 +396,14 @@ spec:
         metrics_endpoint: {{ include "lgtm.prometheus.otlpEndpoint" . }}/v1/metrics
         {{- include "lgtm.collector.sendingQueue" (dict "root" . "storage" true) | nindent 8 }}
 
+      # The same endpoint for the metrics that applications push. An exporter of
+      # its own, so that they never share a request with the node's metrics:
+      # Prometheus rejects a whole request for one bad sample (too old, or too
+      # far in the future), and the collector does not retry it.
+      otlp_http/metrics_apps:
+        metrics_endpoint: {{ include "lgtm.prometheus.otlpEndpoint" . }}/v1/metrics
+        {{- include "lgtm.collector.sendingQueue" (dict "root" . "storage" true) | nindent 8 }}
+
       # Loki native OTLP ingestion
       otlp_http/loki:
         endpoint: {{ include "lgtm.loki.otlpEndpoint" . }}
@@ -456,7 +464,7 @@ spec:
         metrics/otlp:
           receivers: [otlp]
           processors: [memory_limiter, k8s_attributes, resource]
-          exporters: [otlp_http/metrics{{ include "lgtm.collector.extraExporters.names" (dict "root" . "signal" "metrics") }}]
+          exporters: [otlp_http/metrics_apps{{ include "lgtm.collector.extraExporters.names" (dict "root" . "signal" "metrics") }}]
         logs:
           receivers: [filelog, otlp]
           processors: [memory_limiter, k8s_attributes{{ if .Values.collectors.node.logs.drop }}, filter/logs{{ end }}, transform/trace_context{{ if .Values.collectors.node.logs.statements }}, transform/logs{{ end }}, resource]
