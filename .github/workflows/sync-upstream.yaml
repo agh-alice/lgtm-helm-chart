@@ -6,8 +6,9 @@ name: Update from the original project
 
 on:
   schedule:
-    # Tuesday: their weekly updates arrive on Monday.
-    - cron: "17 5 * * 2"
+    # Tuesday: their weekly updates arrive on Monday. Twice, because GitHub skips
+    # a scheduled run now and then; without anything new the job does nothing.
+    - cron: "17 5,9 * * 2"
   workflow_dispatch:
 
 concurrency:
