@@ -224,6 +224,20 @@ collectors:
     # way, so the Grafana derived-field trace link works with this off. Set
     # true only if you have queries that depend on the flattened fields.
     flattenJsonLogBodies: false
+    # What happens to log records before Loki stores them. Applies to container
+    # output and to logs that applications push.
+    logs:
+      # Container log files to leave out, as glob patterns of
+      # /var/log/pods/<namespace>_<pod>_<uid>/<container>/<n>.log.
+      # Cheapest: the files are not even read. Example:
+      #   - /var/log/pods/*/istio-proxy/*.log
+      exclude: []
+      # Records to leave out: OTTL conditions, a record that meets one is dropped.
+      #   - resource.attributes["k8s.namespace.name"] == "web" and IsMatch(body, "GET /healthz")
+      drop: []
+      # Changes to records: OTTL statements, run in order. Write $$1 for $1.
+      #   - replace_pattern(body, "password=\\S+", "password=(removed)")
+      statements: []
     # Skip TLS verification when the kubeletstats receiver scrapes the kubelet
     # on :10250. Default true: most kubelets serve a self-signed serving cert
     # that no CA available to the pod can verify. Set false where kubelet

@@ -68,6 +68,15 @@ lgtm:
   alerting:
     enabled: true
 
+    # Who evaluates the bundled rules.
+    #   grafana    — Grafana-managed rules (ADR-0015). Silences and alert state
+    #                live in Grafana's database, which by default goes with the pod.
+    #   prometheus — PrometheusRules with the same names, queries and thresholds.
+    #                Prometheus evaluates them and sends them to Alertmanager
+    #                (kube-prometheus-stack.alertmanager.enabled), next to all
+    #                other PrometheusRules.
+    engine: grafana
+
     # Grafana folder the bundled rule groups land in. Unlike dashboards this is
     # not an annotation — the folder is named inside the provisioning file, and
     # Grafana creates it if it does not exist.

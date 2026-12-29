@@ -246,4 +246,20 @@ data:
           # Minimum step for time-series profiling queries (matches the default).
           minStep: "15s"
       {{- end }}
+
+      {{- if and (index .Values "kube-prometheus-stack" "enabled") (index .Values "kube-prometheus-stack" "alertmanager" "enabled") }}
+      # Alertmanager — alerts and silences of everything Prometheus evaluates.
+      # Setting a silence needs the Editor role, looking at them Viewer.
+      - name: Alertmanager
+        type: alertmanager
+        uid: alertmanager
+        url: http://{{ index .Values "kube-prometheus-stack" "fullnameOverride" | default (printf "%s-kube-prometheus-stack" .Release.Name) }}-alertmanager.{{ .Release.Namespace }}.svc.{{ .Values.lgtm.clusterDomain }}:9093
+        access: proxy
+        editable: false
+        isDefault: false
+        jsonData:
+          implementation: prometheus
+          # Grafana-managed rules keep to Grafana's own Alertmanager.
+          handleGrafanaManagedAlerts: false
+      {{- end }}
 {{- end }}

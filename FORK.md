@@ -15,6 +15,8 @@ organization: such settings belong in the values of whoever installs the chart.
 | Tempo runs from [our own image](#the-temporary-tempo-image) | Tempo 3.1.2 loses most of the service graph and some span metrics |
 | Dashboards match disks and network cards of any kind of node | Panels were empty outside one cloud |
 | The Azure node auto-provisioning dashboard is off by default | It is empty everywhere else |
+| `lgtm.alerting.engine: prometheus` | The chart's own alert rules go to Alertmanager like all others, and silences survive a restart of Grafana |
+| `collectors.node.logs` | Leave out, drop or mask log lines before they are stored |
 | [`examples/values-kubernetes-standard.yaml`](charts/lgtm/examples/values-kubernetes-standard.yaml), and a CI job that tests it | The kube-prometheus-stack dashboards and alerts, collected by OpenTelemetry |
 
 Each change is a separate commit, so that it can be offered to the original project.

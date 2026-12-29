@@ -66,6 +66,7 @@
           "additionalProperties": false,
           "properties": {
             "enabled": { "type": "boolean" },
+            "engine": { "type": "string", "enum": ["grafana", "prometheus"] },
             "folder": { "type": "string", "minLength": 1 },
             "interval": { "type": "string", "minLength": 1 },
             "datasourceUid": { "type": "string", "minLength": 1 },
@@ -201,6 +202,15 @@
             "collectAllNetworkInterfaces": { "type": "boolean" },
             "kubeletInsecureSkipVerify": { "type": "boolean" },
             "flattenJsonLogBodies": { "type": "boolean" },
+            "logs": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "exclude": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                "drop": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                "statements": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+              }
+            },
             "internalMetricsPort": { "type": "integer", "minimum": 1, "maximum": 65535 },
             "targetAllocator": {
               "type": "object",

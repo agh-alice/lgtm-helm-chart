@@ -247,6 +247,9 @@ spec:
           - /var/log/pods/*/*/*.log
         exclude:
           - /var/log/pods/*/otc-container/*.log
+          {{- range .Values.collectors.node.logs.exclude }}
+          - {{ . | quote }}
+          {{- end }}
         start_at: end
         include_file_path: true
         include_file_name: false
@@ -336,6 +339,25 @@ spec:
               - set(span_id.string, cache["spanId"]) where cache["spanId"] != nil and span_id == SpanID(0x0000000000000000)
               {{- end }}
 
+      {{- with .Values.collectors.node.logs.drop }}
+      # collectors.node.logs.drop
+      filter/logs:
+        error_mode: ignore
+        logs:
+          log_record:
+            {{- toYaml . | nindent 12 }}
+      {{- end }}
+
+      {{- with .Values.collectors.node.logs.statements }}
+      # collectors.node.logs.statements
+      transform/logs:
+        error_mode: ignore
+        log_statements:
+          - context: log
+            statements:
+              {{- toYaml . | nindent 14 }}
+      {{- end }}
+
       resource:
         attributes:
           {{- if .Values.lgtm.clusterName }}
@@ -420,7 +442,7 @@ spec:
           exporters: [otlp_http/metrics{{ include "lgtm.collector.extraExporters.names" (dict "root" . "signal" "metrics") }}]
         logs:
           receivers: [filelog, otlp]
-          processors: [memory_limiter, k8s_attributes, transform/trace_context, resource]
+          processors: [memory_limiter, k8s_attributes{{ if .Values.collectors.node.logs.drop }}, filter/logs{{ end }}, transform/trace_context{{ if .Values.collectors.node.logs.statements }}, transform/logs{{ end }}, resource]
           exporters: [otlp_http/loki{{ include "lgtm.collector.extraExporters.names" (dict "root" . "signal" "logs") }}]
         traces:
           receivers: [otlp]

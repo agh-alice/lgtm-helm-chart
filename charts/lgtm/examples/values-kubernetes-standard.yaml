@@ -9,6 +9,11 @@
 #
 # The rules are evaluated by Prometheus and sent to Alertmanager. It has no receiver
 # until you set kube-prometheus-stack.alertmanager.config.
+lgtm:
+  alerting:
+    # All rules in one place: Prometheus evaluates, Alertmanager keeps the silences.
+    engine: prometheus
+
 kube-prometheus-stack:
   defaultRules:
     create: true

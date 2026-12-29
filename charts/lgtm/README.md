@@ -132,6 +132,7 @@ Sub-chart values pass through under their top-level key (`loki.*`, `grafana.*`, 
 | `collectors.<node\|cluster\|faro>.priorityClassName` | `system-node-critical` / `system-cluster-critical` / `""` | PriorityClass per collector. The two `system-*` classes are built into every cluster and are what makes kubelet keep admitting the pod under `DiskPressure` — set to `""` to opt out |
 | `collectors.<node\|cluster\|faro>.podSecurityContext` | `fsGroup: 10001` (node, cluster) / `{}` (faro) | Pod security context. `fsGroup` is what makes the queue volume writable; add `seLinuxOptions` here on Enforcing clusters — see [SELinux-enforcing clusters](#selinux-enforcing-clusters) |
 | `collectors.<node\|cluster\|faro>.securityContext` | `{}` | Container security context for the `otc-container` |
+| `collectors.node.logs.exclude`, `.drop`, `.statements` | `[]` | Leave out log files, drop log records, or change them (for example to mask personal data) before Loki stores them |
 | `collectors.targetAllocator.secretNamespaces` | `[]` | Extra namespaces the target allocators may read Secrets in, on top of the release namespace. Needed when a ServiceMonitor/PodMonitor **outside** the release namespace references a Secret (`tlsConfig`, `basicAuth`, `authorization`) — see [Target allocator](#target-allocator) |
 | `collectors.targetAllocator.scrapeClasses` | `[]` | Prometheus Operator scrape classes for monitors that set `scrapeClass`. See [Standard Kubernetes dashboards and alerts](#standard-kubernetes-dashboards-and-alerts) |
 | `collectors.extraExporters.config` | `{}` | More exporters, in OpenTelemetry Collector format — see [Sending telemetry to more destinations](#sending-telemetry-to-more-destinations) |
@@ -238,6 +239,8 @@ The chart does not generate these certificates itself: Helm's `genCA` would issu
 **Size it for your target set.** `collectors.<node|cluster>.targetAllocator.resources` defaults to a `64Mi` limit with `5m`/`32Mi` requests, and allocator memory tracks the number of discovered target groups, not telemetry volume. That default is adequate **only for small target sets**. A real datapoint from a modest 3-node production cluster: the *cluster* allocator — which selects only the `scope: cluster` monitors, so the smallest target set the chart produces — sits at **52Mi against the 64Mi limit, 81% utilisation with no headroom**; the *node* allocator on the same cluster, which selects every other monitor (19 target groups), **OOMKills at 64Mi outright** (`exitCode: 137`). If you run more than a handful of monitors, raise `collectors.node.targetAllocator.resources.limits.memory` — `128Mi` is a reasonable starting point — and read the [Operations](#operations) note on why an OOMKilling allocator is easy to miss.
 
 ### Alerting
+
+`lgtm.alerting.engine` decides who evaluates the bundled rules. The default, `grafana`, makes them Grafana-managed. With `prometheus` they become PrometheusRules and go to Alertmanager, so that all alerts and silences are in one place that survives a restart of Grafana.
 
 Alerting is **Grafana-managed** (ADR-0015): Alertmanager is disabled, and rules, contact points and notification policies are provisioned from ConfigMaps labelled `grafana_alert: "1"`, from any namespace. The chart ships a baseline rule pack for its own components, and no contact points — where alerts *go* is site-specific.
 
