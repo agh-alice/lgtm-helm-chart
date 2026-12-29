@@ -493,6 +493,13 @@ jobs:
           fi
           echo "collector logs clean"
 
+          # The memory limiter has to follow the container's limit, 512Mi here.
+          if ! kubectl -n observability logs otel-cluster-collector-collector-0 | grep -q '"total_memory_mib": 512'; then
+            echo "::error::the cluster collector's memory limiter does not use the container's memory limit"
+            exit 1
+          fi
+          echo "memory limiter follows the limit"
+
           # ADR-0014: the target allocators are separate Deployments whose health
           # never reaches the OpenTelemetryCollector CR status, so a crashloop
           # here is invisible to anything watching the CR (this is exactly how a
