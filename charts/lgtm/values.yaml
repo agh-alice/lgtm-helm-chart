@@ -210,6 +210,8 @@ collectors:
   #   pipelines — which of them receive each signal
   # Applies to the node, cluster and Faro collectors. Every exporter has a queue
   # of its own; what a destination cannot take in time is dropped for it alone.
+  # With an extra exporter for logs, the node collector no longer pauses reading
+  # when its memory runs short (it still waits for Loki): lines are dropped then.
   extraExporters:
     config: {}
     pipelines:

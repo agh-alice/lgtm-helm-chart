@@ -253,6 +253,16 @@ spec:
         start_at: end
         include_file_path: true
         include_file_name: false
+        {{- if not .Values.collectors.extraExporters.pipelines.logs }}
+        # Stop reading while the memory limiter refuses data; the lines stay in
+        # their files. Only with Loki as the single target: a retry sends to
+        # every exporter again, so one that is down would stop all logs, and
+        # others would get lines twice.
+        retry_on_failure:
+          enabled: true
+          max_interval: 5s
+          max_elapsed_time: 0
+        {{- end }}
         operators:
           - type: container
             id: container-parser
@@ -389,7 +399,9 @@ spec:
       # Loki native OTLP ingestion
       otlp_http/loki:
         endpoint: {{ include "lgtm.loki.otlpEndpoint" . }}
-        {{- include "lgtm.collector.sendingQueue" (dict "root" . "storage" true) | nindent 8 }}
+        # Wait when the queue is full, so that a burst of one pod, or a short
+        # absence of Loki, delays logs and does not lose those of the whole node.
+        {{- include "lgtm.collector.sendingQueue" (dict "root" . "storage" true "wait" true) | nindent 8 }}
 
       otlp_grpc/tempo:
         endpoint: {{ include "lgtm.tempo.otlpGrpcEndpoint" . }}
