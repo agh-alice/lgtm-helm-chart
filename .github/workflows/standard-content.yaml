@@ -32,6 +32,16 @@ jobs:
       - name: Build chart dependencies
         run: make deps
 
+      - name: Check whether the temporary Tempo image is still right
+        run: |
+          # FORK.md, "The temporary Tempo image"
+          version=$(helm show chart charts/lgtm/charts/tempo-*.tgz | awk '$1 == "appVersion:" {gsub(/"/, "", $2); print $2}')
+          echo "bundled Tempo: $version"
+          if [ "$version" != 3.1.2 ]; then
+            echo "::error::The chart now bundles Tempo $version, but values.d/50-tempo.yaml still pins our image of 3.1.2. See FORK.md, 'The temporary Tempo image'."
+            exit 1
+          fi
+
       - name: Create kind cluster
         uses: helm/kind-action@v1
         with:
