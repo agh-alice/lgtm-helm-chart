@@ -129,6 +129,7 @@ def coverage(prom, pool):
     unique = sorted(set().union(*sel.values()))
     has = dict(zip(unique, pool.map(lambda s: bool(query(prom, f"count({s})")), unique)))
     result = {"alerts": {}, "recording": {}, "dashboards": {}, "targets_down": []}
+    result["rules_failing"] = sorted(f'{r["name"]}: {r.get("lastError", "")}' for r in rules if r["health"] == "err")
     for r in rules:
         s = sel[r["name"] + "|" + r["query"]]
         kind = "alerts" if r["type"] == "alerting" else "recording"
@@ -251,6 +252,7 @@ def main():
     problems = [f"failed: {n}" for n, ok in trip.items() if not ok]
     if args.strict:
         problems += [f"target down: {t}" for t in cov["targets_down"]]
+        problems += [f"rule fails: {r}" for r in cov["rules_failing"]]
         problems += [f"empty dashboard: {t}" for t in summary(cov)["dashboards with no data"] if t not in args.allow_empty]
         problems += [f"alert without data: {a}" for a in args.require_alert if not cov["alerts"].get(a)]
     print("\n".join(["", "PROBLEMS"] + problems) if problems else "\nall checks passed")

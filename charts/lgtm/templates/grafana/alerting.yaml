@@ -86,6 +86,38 @@ data:
 {{- range $path, $_ := .Files.Glob "alerts/*.yaml" }}
 {{- $name := base $path | trimSuffix ".yaml" }}
 {{- if and (not (has $name $.Values.lgtm.alerting.exclude)) (or (not (hasKey $gate $name)) (index $gate $name)) }}
+{{- if eq $alerting.engine "prometheus" }}
+{{- /* The same file as a PrometheusRule. Every rule is "query A, last value,
+greater than the threshold in C", which PromQL says in one expression, and
+noDataState: OK is how Prometheus behaves anyway. */}}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: lgtm-alert-{{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "lgtm.labels" $ | nindent 4 }}
+spec:
+  groups:
+    {{- range (tpl ($.Files.Get $path) $ | fromYaml).groups }}
+    - name: {{ .name }}
+      interval: {{ .interval }}
+      rules:
+        {{- range .rules }}
+        {{- $threshold := index (last .data).model.conditions 0 "evaluator" "params" 0 }}
+        - alert: {{ .title | quote }}
+          expr: {{ printf "(%s) > %v" (first .data).model.expr $threshold | quote }}
+          {{- if .for }}
+          for: {{ .for }}
+          {{- end }}
+          labels:
+            {{- toYaml .labels | nindent 12 }}
+          annotations:
+            {{- toYaml .annotations | nindent 12 }}
+        {{- end }}
+    {{- end }}
+{{- else }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -98,6 +130,7 @@ metadata:
 data:
   {{ base $path }}: |-
 {{ tpl ($.Files.Get $path) $ | indent 4 }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- end }}
