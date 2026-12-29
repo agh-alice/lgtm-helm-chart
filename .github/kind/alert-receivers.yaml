@@ -1,0 +1,37 @@
+# Stand-ins for the places alerts go to, for the test of the standard content: an HTTP
+# server that prints what it is sent (webhook and Slack), and a mail server with an API.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: receivers, namespace: observability}
+data:
+  server.py: |
+    import http.server, json
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            print("RECEIVED", self.path, json.dumps(body), flush=True)
+            self.send_response(200); self.end_headers(); self.wfile.write(b"ok")
+        def log_message(self, *args): pass
+    http.server.HTTPServer(("", 8080), Handler).serve_forever()
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: receivers, namespace: observability, labels: {app: receivers}}
+spec:
+  containers:
+    - name: http
+      image: python:3.14-alpine
+      command: [python, /app/server.py]
+      ports: [{containerPort: 8080}]
+      volumeMounts: [{name: app, mountPath: /app}]
+    - name: mail
+      image: axllent/mailpit:v1.35.1
+      ports: [{containerPort: 1025}, {containerPort: 8025}]
+  volumes: [{name: app, configMap: {name: receivers}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: receivers, namespace: observability}
+spec:
+  selector: {app: receivers}
+  ports: [{name: http, port: 8080}, {name: smtp, port: 1025}, {name: mail-api, port: 8025}]
