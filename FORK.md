@@ -13,10 +13,8 @@ organization: such settings belong in the values of whoever installs the chart.
 | `collectors.extraExporters` | Send a copy of any signal to another destination |
 | `collectors.targetAllocator.scrapeClasses` | Collectors can authenticate with their own token |
 | Tempo runs from [our own image](#the-temporary-tempo-image) | Tempo 3.1.2 loses most of the service graph and some span metrics |
-| Dashboards match disks and network cards of any kind of node | Panels were empty outside one cloud |
 | The Azure node auto-provisioning dashboard is off by default | It is empty everywhere else |
 | `lgtm.alerting.engine: prometheus` | The chart's own alert rules go to Alertmanager like all others, and silences survive a restart of Grafana |
-| The memory limiter of the cluster and Faro collectors follows `resources.limits.memory` | It was fixed at 400 MiB, so a larger limit had no effect |
 | An alert when a single node has no working collector | Its metrics and logs stop, and nothing else reported it |
 | Every node's collector watches only its own node's pods | It kept the pods of the whole cluster in memory |
 | Log bursts are delayed, not dropped | A full queue made the node collector throw lines away, those of other pods too |
