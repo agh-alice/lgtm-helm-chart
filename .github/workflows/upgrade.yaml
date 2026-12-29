@@ -76,7 +76,9 @@ jobs:
           # Helm does not touch CRDs that exist already; GitOps tools do.
           helm show crds charts/lgtm | kubectl apply --server-side --force-conflicts -f - >/dev/null
           helm upgrade lgtm charts/lgtm -n "$N" -f "$VALUES" $SET --timeout 10m
-          sleep 30
+          # The operator replaces the collectors only some time after Helm is done. What a
+          # collector holds in memory at that moment can be lost, so let that pass first.
+          sleep 120
           bash wait.sh
 
       - name: Check that everything is still there, and that new data arrives
