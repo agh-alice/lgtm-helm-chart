@@ -12,13 +12,30 @@ organization: such settings belong in the values of whoever installs the chart.
 | Probe and ScrapeConfig resources are scraped | They were ignored |
 | `collectors.extraExporters` | Send a copy of any signal to another destination |
 | `collectors.targetAllocator.scrapeClasses` | Collectors can authenticate with their own token |
-| `enable_virtual_node_label` is off in Tempo | With it on, Tempo 3.1.2 rebuilds the service graph every 10 seconds and loses data |
+| Tempo runs from [our own image](#the-temporary-tempo-image) | Tempo 3.1.2 loses most of the service graph and some span metrics |
 | Dashboards match disks and network cards of any kind of node | Panels were empty outside one cloud |
 | The Azure node auto-provisioning dashboard is off by default | It is empty everywhere else |
 | [`examples/values-kubernetes-standard.yaml`](charts/lgtm/examples/values-kubernetes-standard.yaml), and a CI job that tests it | The kube-prometheus-stack dashboards and alerts, collected by OpenTelemetry |
 
 Each change is a separate commit, so that it can be offered to the original project.
 A row disappears from this table once the change is accepted there.
+
+## The temporary Tempo image
+
+`groundnuty/whatever:tempo-3.1.2-fixes.1` is Tempo 3.1.2 plus two fixes from its main
+branch, built from [agh-alice/tempo](https://github.com/agh-alice/tempo/tree/3.1.2-fixes).
+It gets no other updates, so it should go as soon as a Tempo release has both fixes. CI
+fails when the bundled Tempo chart moves past 3.1.2, as a reminder. Then:
+
+1. Check that the new Tempo release has
+   [grafana/tempo#8086](https://github.com/grafana/tempo/pull/8086) and
+   [grafana/tempo#7056](https://github.com/grafana/tempo/pull/7056).
+2. In `charts/lgtm/values.d/50-tempo.yaml`, remove `repository`, `tag` and their comment,
+   and run `make values`.
+3. Remove the reminder from `.github/workflows/standard-content.yaml` and this section.
+
+If the new release does not have them, remove the image all the same, and set
+`enable_virtual_node_label: false`.
 
 ## Keeping up with the original
 

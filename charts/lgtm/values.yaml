@@ -1193,6 +1193,14 @@ tempo:
   fullnameOverride: tempo
 
   tempo:
+    # Temporary: Tempo 3.1.2 with two fixes that no release has yet. Source and
+    # reasons: https://github.com/agh-alice/tempo/blob/3.1.2-fixes/FIXES.md
+    # FORK.md says how to go back. The image is for linux/amd64 only; on other
+    # nodes use repository: grafana/tempo, tag: "" and turn
+    # enable_virtual_node_label off.
+    repository: groundnuty/whatever
+    tag: tempo-3.1.2-fixes.1@sha256:20fbe41f589b152cbf19a726f17ca0a688e8392548952c7667d390764d83b157
+
     # Starting baseline. Tempo memory scales with trace volume — the
     # live-store, backend worker and metrics-generator together can need far
     # more under load (production has needed 2Gi+); raise as you grow.
@@ -1213,13 +1221,9 @@ tempo:
         service_graphs:
           wait: 10s
           max_items: 10000
-          # Off because of a bug in Tempo 3.1.2 (grafana/tempo#8085): with the label
-          # on, Tempo rebuilds this processor every 10 seconds. That drops
-          # unfinished edges, resets the counters, and makes collections fail, which
-          # loses span-metrics as well. Fixed on Tempo's main branch; it can be
-          # turned on again with a release that has grafana/tempo#8086. Virtual
-          # nodes still appear without it, only the virtual_node label is missing.
-          enable_virtual_node_label: false
+          # Needs the image above, or a Tempo release with grafana/tempo#8086. With
+          # plain 3.1.2, set this to false, or most of the service graph is lost.
+          enable_virtual_node_label: true
           enable_client_server_prefix: true
           dimensions:
             - http.method
