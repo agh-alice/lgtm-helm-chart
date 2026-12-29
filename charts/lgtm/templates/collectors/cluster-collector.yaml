@@ -3,7 +3,9 @@ Cluster collector — single-replica StatefulSet (ADR-0005):
   collects  cluster-level metrics (k8sclusterreceiver — replaces
             kube-state-metrics) and Kubernetes events as structured logs
   scrapes   ServiceMonitors/PodMonitors labelled opentelemetry.io/scope:
-            cluster (apiserver, CoreDNS) via the target allocator
+            cluster (apiserver, CoreDNS), and all Probes and ScrapeConfigs
+            (except scope: observability with a meta stack), via the target
+            allocator
   exports   metrics → Prometheus OTLP, event logs → Loki OTLP
 
 Single replica is required: k8seventsreceiver duplicates events otherwise.
@@ -58,7 +60,8 @@ spec:
   targetAllocator:
     enabled: true
     allocationStrategy: consistent-hashing
-    # Positive selector: only the cluster-scoped component ServiceMonitors.
+    # Positive selector for ServiceMonitors and PodMonitors: only the
+    # cluster-scoped components. Probes and ScrapeConfigs: see below.
     prometheusCR:
       enabled: true
       serviceMonitorSelector:

@@ -372,8 +372,8 @@ collectors:
     # target groups, not the telemetry volume.
     #
     # The default is adequate ONLY for small target sets. Real datapoint from a
-    # modest 3-node production cluster: the CLUSTER allocator, which selects just
-    # the scope=cluster monitors, sits at 52Mi against this 64Mi limit — 81%
+    # modest 3-node production cluster: the CLUSTER allocator, with only the
+    # scope=cluster monitors to select, sat at 52Mi against this 64Mi limit — 81%
     # utilisation with no headroom; the NODE allocator, which selects every other
     # monitor in the cluster (19 target groups there), OOMKills at 64Mi outright.
     # Raise limits.memory if you run more than a handful of monitors. Note an
@@ -426,9 +426,11 @@ collectors:
       fsGroup: 10001
     securityContext: {}
     # Target allocator sizing — see collectors.node.targetAllocator.resources for
-    # what drives it. This allocator selects only the scope=cluster monitors, so
-    # its target set is the small case: 52Mi of this 64Mi limit on the cluster
-    # referenced there.
+    # what drives it. This allocator selects the scope=cluster monitors, and every
+    # Probe and ScrapeConfig in the cluster (except scope=observability with a
+    # meta stack). Without any of those two kinds its target set is the small
+    # case: 52Mi of this 64Mi limit on the cluster referenced there. Raise
+    # limits.memory if you use them.
     targetAllocator:
       resources:
         limits:
