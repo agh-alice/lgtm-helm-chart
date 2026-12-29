@@ -494,7 +494,8 @@ jobs:
           echo "collector logs clean"
 
           # The memory limiter has to follow the container's limit, 512Mi here.
-          if ! kubectl -n observability logs otel-cluster-collector-collector-0 | grep -q '"total_memory_mib": 512'; then
+          started=$(kubectl -n observability logs otel-cluster-collector-collector-0)
+          if ! grep -Eq '"total_memory_mib": *512[^0-9]' <<<"$started"; then
             echo "::error::the cluster collector's memory limiter does not use the container's memory limit"
             exit 1
           fi
