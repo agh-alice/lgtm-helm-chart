@@ -16,6 +16,7 @@ organization: such settings belong in the values of whoever installs the chart.
 | An alert when a single node has no working collector | Its metrics and logs stop, and nothing else reported it |
 | Every node's collector watches only its own node's pods | It kept the pods of the whole cluster in memory |
 | Log bursts are delayed, not dropped | A full queue made the node collector throw lines away, those of other pods too |
+| Exemplars of metrics that arrive over OTLP link to their trace | Grafana knew only the label that scraped ones have |
 | `collectors.node.logs` | Leave out, drop or mask log lines before they are stored |
 | [`examples/values-kubernetes-standard.yaml`](charts/lgtm/examples/values-kubernetes-standard.yaml), and a CI job that tests it | The kube-prometheus-stack dashboards and alerts, collected by OpenTelemetry |
 

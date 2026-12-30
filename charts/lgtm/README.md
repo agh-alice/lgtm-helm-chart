@@ -166,6 +166,13 @@ The Thanos **sidecar** itself is a `kube-prometheus-stack.*` pass-through (not a
   These ports are open to every pod in the cluster and ask for no credentials, so any pod can send data under any name. Restrict them with network policies if you do not trust all your workloads.
 - **ServiceMonitors/PodMonitors** are scraped automatically, from any namespace, with no labels needed. Label `opentelemetry.io/scope: cluster` routes a monitor to the cluster collector instead. Label `opentelemetry.io/scope: observability` marks the observability stack's own monitors — by default they're scraped in-cluster like everything else; set `lgtm.metaMonitoring.enabled=true` to reserve them for a separate meta-monitoring stack (see [`examples/values-meta-monitoring.yaml`](examples/values-meta-monitoring.yaml)).
 - **Probes and ScrapeConfigs** are scraped by the cluster collector, from any namespace, with no labels needed. With `lgtm.metaMonitoring.enabled`, those labelled `opentelemetry.io/scope: observability` are left to the meta stack.
+- **From a trace to its logs**: the default query looks for the trace ID in the text of the line. Logs pushed over OTLP carry it beside the line instead. This value for `lgtm.datasources.tempo.tracesToLogs.query` finds both, but reads more data:
+
+  ```
+  {service_name=~".+"} | label_format hit=`{{ __line__ | contains "${__trace.traceId}" }}` | hit=`true` or trace_id=`${__trace.traceId}`
+  ```
+
+  For programs that write no trace ID at all, add ``or k8s_pod_name=`${__span.tags["k8s.pod.name"]}` `` to see what the pod of the span wrote at the time. Spans without that attribute then have no link.
 - **Dashboards**: any ConfigMap labelled `grafana_dashboard: "1"` in any namespace (folder via the `grafana_folder` annotation). Datasources and Grafana alert rules work the same with `grafana_datasource` / `grafana_alert` — note alert rules name their folder *inside* the provisioning file, not in an annotation. See [Alerting](#alerting).
 - **PromQL**: OTel metric names *and label names* are preserved 1:1 — quote both, e.g. `{"k8s.pod.cpu.usage", "k8s.namespace.name"="default"}` and `sum by ("k8s.node.name") (...)`. The underscored spelling (`k8s_namespace_name`) is **Loki's** — Loki's OTLP ingestion does sanitise attribute names, so it is right there and wrong here. Getting it wrong in a Prometheus query does not error: an underscored name is a legal label name that matches nothing, so you get an empty result rather than a complaint. `make lint` checks the shipped rules and dashboards for this.
 
