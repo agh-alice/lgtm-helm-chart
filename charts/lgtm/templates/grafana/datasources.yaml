@@ -56,8 +56,13 @@ data:
           timeInterval: 30s
           {{- if $tempo }}
           exemplarTraceIdDestinations:
+            # The label differs by the way an exemplar comes in: Tempo's
+            # metrics-generator and most scraped programs write traceID,
+            # Prometheus itself writes trace_id for all that arrive over OTLP.
             - datasourceUid: tempo
               name: traceID
+            - datasourceUid: tempo
+              name: trace_id
           {{- end }}
         {{- if $loki }}
         correlations:

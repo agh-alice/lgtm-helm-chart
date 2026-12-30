@@ -159,7 +159,11 @@ def round_trip(url, wait=180):
     res = {"attributes": attributes(service_name=app)}
     sent = {
         "metrics": {"resourceMetrics": [{"resource": res, "scopeMetrics": [{"metrics": [
-            {"name": "check_value", "gauge": {"dataPoints": [{"timeUnixNano": now, "asDouble": 1}]}}]}]}]},
+            {"name": "check_value", "gauge": {"dataPoints": [{"timeUnixNano": now, "asDouble": 1}]}},
+            {"name": "check_duration", "histogram": {"aggregationTemporality": 2, "dataPoints": [
+                {"startTimeUnixNano": now, "timeUnixNano": now, "count": "1", "sum": 0.01,
+                 "explicitBounds": [0.1], "bucketCounts": ["1", "0"],
+                 "exemplars": [{"timeUnixNano": now, "asDouble": 0.01, "traceId": trace, "spanId": span}]}]}}]}]}]},
         "logs": {"resourceLogs": [{"resource": res, "scopeLogs": [{"logRecords": [
             {"timeUnixNano": now, "body": {"stringValue": "check log line"}, "traceId": trace, "spanId": span}]}]}]},
         "traces": {"resourceSpans": [{"resource": res, "scopeSpans": [{"spans": [
@@ -172,7 +176,19 @@ def round_trip(url, wait=180):
         status, out = http(f"{url['loki']}/loki/api/v1/query_range?" + urllib.parse.urlencode({"query": q, "limit": 5}))
         return status == 200 and bool(out["data"]["result"])
 
+    def exemplar():
+        # Grafana links an exemplar to its trace by this label (datasources.yaml).
+        ask = urllib.parse.urlencode({"query": f'{{__name__=~"check_duration.*",job="{app}"}}',
+                                      "start": time.time() - 600, "end": time.time() + 60})
+        found = http(f"{url['prom']}/api/v1/query_exemplars?{ask}")[1]["data"]
+        return any(e["labels"].get("trace_id") == trace for series in found for e in series["exemplars"])
+
+    # The query that the README offers for the link from a trace to its logs.
+    from_trace = (f'{{service_name=~".+"}} | label_format hit=`{{{{ __line__ | contains "{trace}" }}}}`'
+                  f' | hit=`true` or trace_id=`{trace}`')
     checks = {
+        "exemplar with trace_id in Prometheus": exemplar,
+        "log found by the README's query": lambda: loki(from_trace),
         "metric in Prometheus": lambda: bool(query(url["prom"], f'{{__name__=~"check_value.*",job="{app}"}}')),
         "log in Loki": lambda: loki(f'{{service_name="{app}"}}'),
         "trace in Tempo": lambda: http(f"{url['tempo']}/api/traces/{trace}")[0] == 200,
